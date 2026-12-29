@@ -20,7 +20,7 @@
     <script src="vendor/three.min.js"></script>
     <script src="vendor/Tone.js"></script>
 
-    <link rel="stylesheet" href="css/style.css?v=2.0">
+    <link rel="stylesheet" href="css/style.css?v=2.1">
 </head>
 <body>
     <div id="game-container">
@@ -47,19 +47,25 @@
             </div>
         </div>
 
-        <!-- HUD Principal -->
+        <!-- HUD Principal Compacto (despeja el centro de la escena 3D) -->
         <header id="game-hud">
             <div class="hud-left-stack">
-                <div id="lives-container" title="Vidas restantes">
-                    <span class="life-heart active" id="life-1">
-                        <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                    </span>
-                    <span class="life-heart active" id="life-2">
-                        <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                    </span>
-                    <span class="life-heart active" id="life-3">
-                        <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                    </span>
+                <div class="hud-vitals-row">
+                    <div id="lives-container" title="Vidas restantes">
+                        <span class="life-heart active" id="life-1">
+                            <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                        </span>
+                        <span class="life-heart active" id="life-2">
+                            <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                        </span>
+                        <span class="life-heart active" id="life-3">
+                            <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                        </span>
+                    </div>
+                    <div id="gems-counter" title="Cerezas Ninja">
+                        <span class="gem-icon">🍒</span>
+                        <span id="gems-count">0</span>
+                    </div>
                 </div>
 
                 <!-- Medidor de Chakra / Furia Shinobi -->
@@ -71,9 +77,10 @@
                 </div>
             </div>
 
-            <div id="gems-counter" title="Cerezas Ninja">
-                <span class="gem-icon">🍒</span>
-                <span id="gems-count">0</span>
+            <!-- Puntuación integrada arriba para no empujar carteles al centro -->
+            <div id="score-wrapper">
+                <div id="score">0</div>
+                <div id="combo-text">Combo x2</div>
             </div>
 
             <div id="level-badge">
@@ -82,15 +89,16 @@
             </div>
         </header>
 
-        <!-- Puntuación Central y Combos -->
-        <div id="score-wrapper">
-            <div id="score">0</div>
-            <div id="combo-text">Combo x2</div>
+        <!-- Banda Superior de Avisos (nunca tapa al personaje ni las plataformas) -->
+        <div id="hud-alerts-lane" aria-live="polite">
+            <div id="level-up-banner">
+                <span class="level-up-kicker">¡NUEVO DOMINIO!</span>
+                <span id="new-biome-announcement">Bosque de Bambú — Crepúsculo Dorado</span>
+            </div>
+            <div id="perfect-text">¡PERFECTO! +2</div>
+            <div id="powerup-notification"></div>
+            <div id="substitution-text">¡SUSTITUCIÓN KAWARIMI! 🪵</div>
         </div>
-
-        <div id="perfect-text">¡PERFECTO! +2</div>
-        <div id="substitution-text">¡SUSTITUCIÓN KAWARIMI! 🪵</div>
-        <div id="powerup-notification"></div>
 
         <!-- Power-up temporal activo -->
         <div id="active-powerup-bar">
@@ -101,17 +109,17 @@
             </div>
         </div>
 
-        <!-- Botón de acción Katana Iaijutsu durante el cruce -->
+        <!-- Botón permanente de Katana Iaijutsu (siempre visible en partida con estado contextual) -->
         <button id="slash-button" type="button" aria-label="Corte Katana Iaijutsu">
             <span class="slash-icon">⚔️</span>
-            <span class="slash-label">CORTE</span>
-            <span class="slash-key">D / Shift</span>
+            <span class="slash-label" id="slash-state-label">KATANA</span>
+            <span class="slash-key" id="slash-sub-label">En cruce</span>
         </button>
 
-        <!-- Instrucciones -->
+        <!-- Instrucciones iniciales breves (barra inferior discreta) -->
         <div id="instructions">
-            <span class="inst-main">Mantén pulsado para canalizar y estirar el puente</span>
-            <span class="inst-sub">Al cruzar: Toca para invertirte · ⚔️ Corte [D/Shift] contra Orbes Oni</span>
+            <span class="inst-main">Mantén pulsado para estirar el puente</span>
+            <span class="inst-sub">Al cruzar: Toca para voltearte · Botón ⚔️ corta Orbes Oni</span>
         </div>
 
         <!-- Progreso de Nivel -->
@@ -120,11 +128,6 @@
                 <div id="progress-fill"></div>
             </div>
             <span id="progress-target-text">0 / 6 · Nivel 2</span>
-        </div>
-
-        <div id="level-up-banner">
-            <h2>¡NUEVO DOMINIO!</h2>
-            <p id="new-biome-announcement">Bosque de Bambú — Crepúsculo Dorado</p>
         </div>
 
         <!-- Pantalla de Inicio -->

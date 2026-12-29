@@ -69,6 +69,9 @@ window.addEventListener('DOMContentLoaded', () => {
   const missionChip = document.getElementById('mission-chip');
   const missionText = document.getElementById('mission-text');
   const slashButton = document.getElementById('slash-button');
+  const slashStateLabel = document.getElementById('slash-state-label');
+  const slashSubLabel = document.getElementById('slash-sub-label');
+  let shownIdleSlashHint = false;
 
   const startScreen = document.getElementById('start-screen');
   const gameOverScreen = document.getElementById('game-over-screen');
@@ -267,19 +270,64 @@ window.addEventListener('DOMContentLoaded', () => {
     if (navigator.vibrate) navigator.vibrate(pattern);
   }
 
+  function clearTopAlerts(exceptEl) {
+    [levelUpBanner, perfectEl, powerupToast, substitutionEl].forEach((el) => {
+      if (!el || el === exceptEl) return;
+      el.classList.remove('active', 'animate');
+    });
+  }
+
   function showToast(icon, text) {
     clearTimeout(toastTimeout);
-    powerupToast.innerHTML = `<span>${icon}</span><span>${text}</span>`;
-    powerupToast.classList.add('active');
-    toastTimeout = setTimeout(() => powerupToast.classList.remove('active'), 2400);
+    if (!levelUpBanner.classList.contains('active')) {
+      clearTopAlerts(powerupToast);
+      powerupToast.innerHTML = `<span>${icon}</span><span>${text}</span>`;
+      powerupToast.classList.add('active');
+      toastTimeout = setTimeout(() => powerupToast.classList.remove('active'), 2100);
+    }
   }
 
   function showFloatingBanner(text, colorHex = '#facc15') {
+    if (levelUpBanner.classList.contains('active')) return;
+    clearTopAlerts(perfectEl);
     perfectEl.textContent = text;
     perfectEl.style.color = colorHex;
     perfectEl.classList.remove('animate');
     void perfectEl.offsetWidth;
     perfectEl.classList.add('animate');
+  }
+
+  function syncSlashButtonHUD() {
+    if (!slashButton) return;
+    if (gamePhase === 'start' || gamePhase === 'gameover') {
+      slashButton.className = '';
+      return;
+    }
+
+    const hasOniAhead = obstacles.some(
+      (o) => !o.resolved && o.kind === 'oni_orb' && (!hero || o.x >= hero.mesh.position.x - 0.5)
+    );
+    const isCrossing = gamePhase === 'walking';
+
+    slashButton.classList.add('in-game');
+    slashButton.classList.toggle('is-ready', isCrossing);
+    slashButton.classList.toggle('has-target', isCrossing && hasOniAhead);
+
+    if (slashStateLabel && slashSubLabel) {
+      if (isCrossing && hasOniAhead) {
+        slashStateLabel.textContent = '¡CORTAR!';
+        slashSubLabel.textContent = 'Orbe Oni';
+      } else if (isCrossing) {
+        slashStateLabel.textContent = 'CORTE';
+        slashSubLabel.textContent = 'Activa';
+      } else if (hasOniAhead) {
+        slashStateLabel.textContent = 'KATANA';
+        slashSubLabel.textContent = 'Oni al cruzar';
+      } else {
+        slashStateLabel.textContent = 'KATANA';
+        slashSubLabel.textContent = isMobile ? 'Al cruzar' : 'D / Shift';
+      }
+    }
   }
 
   function updateLivesHUD() {
@@ -365,9 +413,10 @@ window.addEventListener('DOMContentLoaded', () => {
       const b = currentBiome();
       levelNumEl.textContent = `Nivel ${level}`;
       biomeNameEl.textContent = b.name;
-      biomeAnnounce.textContent = `${b.name} — ${b.subtitle}`;
+      biomeAnnounce.textContent = `${b.name} · ${b.subtitle}`;
+      clearTopAlerts(levelUpBanner);
       levelUpBanner.classList.add('active');
-      setTimeout(() => levelUpBanner.classList.remove('active'), 2300);
+      setTimeout(() => levelUpBanner.classList.remove('active'), 1900);
 
       scenicEnv.setBiome(b);
       vfx.setBiomeColor(b.particleColor);
@@ -473,11 +522,22 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // --- Acción de Corte con Katana (Iaijutsu) ---
   function triggerKatanaSlash() {
-    if (gamePhase !== 'walking') return;
-    slashWindowTimer = 0.28;
-    hero.triggerSlash();
-    audio.play('slash');
-    triggerHaptic(15);
+    audio.init();
+    if (gamePhase === 'walking') {
+      slashWindowTimer = 0.28;
+      hero.triggerSlash();
+      audio.play('slash');
+      triggerHaptic(15);
+    } else if (gamePhase === 'waiting') {
+      // Permite probar el botón en la plataforma sin arruinar el puente y enseña su uso
+      hero.triggerSlash();
+      audio.play('slash');
+      triggerHaptic(10);
+      if (!shownIdleSlashHint) {
+        shownIdleSlashHint = true;
+        showToast('⚔️', 'Usá Katana mientras cruzás para partir Orbes Oni');
+      }
+    }
   }
 
   function handleLandingEvaluation() {
@@ -534,12 +594,12 @@ window.addEventListener('DOMContentLoaded', () => {
     currentStick.isFailed = !evalRes.isSuccess;
     gamePhase = 'walking';
     if (!furyActive) audio.setIntensity('action');
-    slashButton.classList.add('visible');
+    syncSlashButtonHUD();
     p0.lockMovement();
   }
 
   function triggerDamageOrFall() {
-    slashButton.classList.remove('visible');
+    syncSlashButtonHUD();
     if (isInvulnerable) return;
 
     if (activePowerup === 'shield') {
@@ -563,6 +623,7 @@ window.addEventListener('DOMContentLoaded', () => {
       vfx.spawnKawarimi(hero.mesh.position.x, hero.mesh.position.y, 0);
       hero.mesh.visible = false;
 
+      clearTopAlerts(substitutionEl);
       substitutionEl.textContent = `¡SUSTITUCIÓN KAWARIMI! 🪵 (${lives} ${lives === 1 ? 'vida' : 'vidas'})`;
       substitutionEl.classList.remove('animate');
       void substitutionEl.offsetWidth;
@@ -597,12 +658,13 @@ window.addEventListener('DOMContentLoaded', () => {
 
     gamePhase = 'waiting';
     if (!furyActive) audio.setIntensity('calm');
-    instructionsEl.style.display = 'flex';
+    syncSlashButtonHUD();
+    instructionsEl.style.display = crossingsCount === 0 ? 'flex' : 'none';
   }
 
   function showGameOver() {
     gamePhase = 'gameover';
-    slashButton.classList.remove('visible');
+    syncSlashButtonHUD();
     finalScoreEl.textContent = String(score);
     finalLevelEl.textContent = String(level);
     finalGemsEl.textContent = String(gemsCollected);
@@ -776,7 +838,6 @@ window.addEventListener('DOMContentLoaded', () => {
           hero.mesh.position.x = destX;
           isFlipped = false;
           hero.resetRotation();
-          slashButton.classList.remove('visible');
           crossingsCount++;
 
           const basePts = computeLandingPoints({
@@ -814,12 +875,15 @@ window.addEventListener('DOMContentLoaded', () => {
 
           gamePhase = 'waiting';
           if (!furyActive) audio.setIntensity('calm');
+          syncSlashButtonHUD();
         }
       }
     } else if (gamePhase === 'falling_hero') {
       hero.mesh.position.y -= 24 * dt;
       if (currentStick) currentStick.fallOver(dt);
     }
+
+    syncSlashButtonHUD();
 
     // Actualizar entidades visuales
     const chargeRatio = gamePhase === 'stretching' ? Math.min(1, currentStick.length / 7.5) : 0;
@@ -915,6 +979,7 @@ window.addEventListener('DOMContentLoaded', () => {
     furyMeter = 0;
     furyActive = false;
     furyTimeLeft = 0;
+    shownIdleSlashHint = false;
     missionCounter = 0;
     currentMission = createMission(0);
     deactivatePowerup();
@@ -942,7 +1007,7 @@ window.addEventListener('DOMContentLoaded', () => {
     currentStick = new Stick3D(THREE, scene, p0.rightEdgeX);
 
     gamePhase = 'waiting';
-    slashButton.classList.remove('visible');
+    syncSlashButtonHUD();
     instructionsEl.style.display = 'flex';
   }
 
@@ -961,11 +1026,18 @@ window.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('pointerup', onPrimaryRelease);
     window.addEventListener('pointercancel', onPrimaryRelease);
 
-    slashButton.addEventListener('pointerdown', (e) => {
+    let lastSlashInputAt = 0;
+    const handleSlashBtn = (e) => {
       e.stopPropagation();
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
+      const now = performance.now();
+      if (now - lastSlashInputAt < 140) return;
+      lastSlashInputAt = now;
       triggerKatanaSlash();
-    });
+    };
+    slashButton.addEventListener('pointerdown', handleSlashBtn);
+    slashButton.addEventListener('click', handleSlashBtn);
+    slashButton.addEventListener('pointerup', (e) => e.stopPropagation());
 
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
@@ -977,7 +1049,7 @@ window.addEventListener('DOMContentLoaded', () => {
         audio.play('flip');
       } else if (
         (e.code === 'KeyD' || e.code === 'KeyE' || e.code === 'ArrowRight' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') &&
-        gamePhase === 'walking'
+        (gamePhase === 'walking' || gamePhase === 'waiting')
       ) {
         triggerKatanaSlash();
       } else if (e.key === 'm' || e.key === 'M') {
