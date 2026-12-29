@@ -1,17 +1,14 @@
-/* Las fuentes ya se piden desde index.html con preconnect; repetir el @import
-   acá agregaba una segunda descarga bloqueante del mismo recurso. */
+/* Desafío del Puente Ninja 3D — Edición Shinobi Pro v2.0 */
 
 :root {
     --primary-font: 'Poppins', sans-serif;
     --title-font: 'Cinzel', serif;
-    --bg-dark: #070a14;
-    --primary-color: #2c3e50;
-    --accent-gold: #f1c40f;
-    --accent-red: #e74c3c;
-    --accent-blue: #3498db;
-    --accent-pink: #fd79a8;
-    --hud-glass: rgba(10, 15, 30, 0.65);
-    --hud-border: rgba(255, 255, 255, 0.16);
+    --bg-dark: #060913;
+    --accent-gold: #facc15;
+    --accent-cyan: #00f5d4;
+    --accent-crimson: #ff2a54;
+    --hud-glass: rgba(9, 14, 28, 0.72);
+    --hud-border: rgba(255, 255, 255, 0.18);
     --text-light: #ffffff;
 }
 
@@ -29,7 +26,7 @@ html, body {
 
 body {
     font-family: var(--primary-font);
-    background: radial-gradient(circle at 50% 20%, #1a2238 0%, #080c18 100%);
+    background: radial-gradient(circle at 50% 18%, #18223d 0%, #060913 100%);
     display: flex;
     justify-content: center;
     align-items: center;
@@ -43,17 +40,16 @@ body {
 
 #game-container {
     position: relative;
-    width: min(100vw - 20px, 460px);
+    width: min(100vw - 20px, 470px);
     height: min(calc(var(--app-height, 100dvh) - 24px), 860px);
-    /* En escritorio se amplía a un escenario apaisado (ver media query al final). */
     overflow: hidden;
-    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7), 0 0 40px rgba(231, 76, 60, 0.15);
-    border-radius: 28px;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78), 0 0 48px rgba(255, 42, 84, 0.14);
+    border-radius: 26px;
     margin: 12px;
     background: #060913;
     touch-action: none;
     isolation: isolate;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 #game-canvas {
@@ -65,158 +61,226 @@ body {
     display: block;
 }
 
-/* --- BOTONES SUPERIORES --- */
+/* --- BARRA SUPERIOR --- */
 .top-nav-buttons {
     position: absolute;
-    top: 18px;
-    left: 18px;
-    right: 18px;
+    top: 14px;
+    left: 16px;
+    right: 16px;
     display: flex;
     justify-content: space-between;
+    align-items: center;
+    gap: 10px;
     pointer-events: none;
     z-index: 10;
 }
 
+.audio-controls {
+    display: flex;
+    gap: 8px;
+    pointer-events: auto;
+    flex-shrink: 0;
+}
+
 #fullscreen-button,
-#mute-button {
+#mute-button,
+#music-button {
+    flex-shrink: 0;
     pointer-events: auto;
     background: var(--hud-glass);
     border: 1px solid var(--hud-border);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     cursor: pointer;
-    width: 44px;
-    height: 44px;
+    width: 42px;
+    height: 42px;
     display: flex;
     justify-content: center;
     align-items: center;
-    border-radius: 14px;
-    transition: transform 0.2s, background-color 0.2s, box-shadow 0.2s;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+    border-radius: 13px;
+    transition: transform 0.18s, background-color 0.18s, opacity 0.18s;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
 
 #fullscreen-button:hover,
-#mute-button:hover {
-    transform: scale(1.08);
-    background: rgba(255, 255, 255, 0.2);
+#mute-button:hover,
+#music-button:hover {
+    transform: scale(1.06);
+    background: rgba(255, 255, 255, 0.18);
+}
+
+#music-button.is-muted {
+    opacity: 0.45;
 }
 
 #fullscreen-button svg,
-#mute-button svg {
-    width: 22px;
-    height: 22px;
+#mute-button svg,
+#music-button svg {
+    width: 20px;
+    height: 20px;
     fill: var(--text-light);
-    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));
+}
+
+/* Chip de Misión Dinámica */
+#mission-chip {
+    flex: 0 1 auto;
+    min-width: 0;
+    background: var(--hud-glass);
+    border: 1px solid rgba(250, 204, 21, 0.35);
+    backdrop-filter: blur(12px);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #fef08a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 340px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    transition: transform 0.25s, border-color 0.25s, background-color 0.25s;
+}
+
+#mission-chip.completed {
+    background: rgba(0, 245, 212, 0.22);
+    border-color: var(--accent-cyan);
+    color: #ffffff;
+    transform: scale(1.06);
 }
 
 /* --- HUD PRINCIPAL --- */
 #game-hud {
     position: absolute;
-    top: 74px;
-    left: 18px;
-    right: 18px;
+    top: 66px;
+    left: 16px;
+    right: 16px;
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-start;
     z-index: 8;
     pointer-events: none;
 }
 
-/* Vidas (3 Corazones Ninja) */
+.hud-left-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
 #lives-container {
     display: flex;
-    gap: 6px;
+    gap: 5px;
     background: var(--hud-glass);
-    padding: 6px 12px;
-    border-radius: 20px;
+    padding: 5px 11px;
+    border-radius: 18px;
     border: 1px solid var(--hud-border);
     backdrop-filter: blur(10px);
+    width: fit-content;
 }
 
 .life-heart {
-    width: 26px;
-    height: 26px;
+    width: 23px;
+    height: 23px;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s;
+    transition: transform 0.3s, opacity 0.3s;
 }
 
 .life-heart svg {
     width: 100%;
     height: 100%;
-    fill: #ff3366;
-    filter: drop-shadow(0 0 6px rgba(255, 51, 102, 0.7));
+    fill: #ff2a54;
+    filter: drop-shadow(0 0 6px rgba(255, 42, 84, 0.7));
 }
 
 .life-heart.active {
-    animation: heart-beat 1.8s infinite ease-in-out;
+    animation: heart-beat 2s infinite ease-in-out;
 }
 
 .life-heart.lost {
-    opacity: 0.25;
-    transform: scale(0.7);
+    opacity: 0.22;
+    transform: scale(0.72);
     filter: grayscale(1);
-}
-
-.life-heart.broken {
-    animation: heart-break 0.6s forwards;
 }
 
 @keyframes heart-beat {
     0%, 100% { transform: scale(1); }
-    15% { transform: scale(1.15); }
-    30% { transform: scale(1); }
-    45% { transform: scale(1.08); }
+    18% { transform: scale(1.13); }
+    35% { transform: scale(1); }
 }
 
-@keyframes heart-break {
-    0% { transform: scale(1.3); filter: drop-shadow(0 0 15px #ff0044); }
-    50% { transform: scale(0.6) rotate(-20deg); opacity: 0.5; }
-    100% { transform: scale(0.7) rotate(0deg); opacity: 0.25; filter: grayscale(1); }
+/* Medidor de Chakra / Furia Shinobi */
+#fury-bar-wrap {
+    background: var(--hud-glass);
+    border: 1px solid var(--hud-border);
+    backdrop-filter: blur(10px);
+    border-radius: 12px;
+    padding: 5px 10px;
+    min-width: 132px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
 }
 
-/* Contador de Cerezas/Gemas */
+#fury-bar-wrap.is-fury {
+    border-color: var(--accent-gold);
+    box-shadow: 0 0 18px rgba(250, 204, 21, 0.55);
+}
+
+.fury-track {
+    height: 5px;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+#fury-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #00f5d4, #facc15, #ff2a54);
+    transition: width 0.18s ease-out;
+}
+
+#fury-label {
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #e2e8f0;
+}
+
+#fury-bar-wrap.is-fury #fury-label {
+    color: var(--accent-gold);
+}
+
 #gems-counter {
     display: flex;
     align-items: center;
     gap: 6px;
     background: var(--hud-glass);
-    padding: 6px 14px;
-    border-radius: 20px;
+    padding: 6px 13px;
+    border-radius: 18px;
     border: 1px solid var(--hud-border);
     backdrop-filter: blur(10px);
     font-weight: 700;
-    font-size: 0.95rem;
-    color: #ffcad4;
-    text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+    font-size: 0.92rem;
+    color: #ffe3ec;
 }
 
-.gem-icon {
-    font-size: 1.1rem;
-    filter: drop-shadow(0 0 5px rgba(255, 80, 100, 0.6));
-    animation: bounce 2s infinite ease-in-out;
-}
-
-@keyframes bounce {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-3px); }
-}
-
-/* Insignia de Nivel y Bioma */
 #level-badge {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
     background: var(--hud-glass);
-    padding: 6px 14px;
-    border-radius: 16px;
+    padding: 6px 13px;
+    border-radius: 15px;
     border: 1px solid var(--hud-border);
     backdrop-filter: blur(10px);
 }
 
 #level-number {
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -225,15 +289,14 @@ body {
 
 #biome-name {
     font-size: 0.72rem;
-    opacity: 0.85;
     font-weight: 600;
-    color: #e0e6ed;
+    color: #e2e8f0;
 }
 
-/* --- PUNTUACIÓN Y COMBOS --- */
+/* --- PUNTUACIÓN CENTRAL --- */
 #score-wrapper {
     position: absolute;
-    top: 130px;
+    top: 118px;
     left: 50%;
     transform: translateX(-50%);
     display: flex;
@@ -244,12 +307,12 @@ body {
 }
 
 #score {
-    font-size: 4rem;
+    font-size: 3.7rem;
     font-weight: 800;
     line-height: 1;
     color: #ffffff;
-    text-shadow: 0 4px 15px rgba(0, 0, 0, 0.6), 0 0 30px rgba(255, 255, 255, 0.2);
-    transition: transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    text-shadow: 0 4px 18px rgba(0, 0, 0, 0.65);
+    transition: transform 0.14s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 #score.bump {
@@ -258,33 +321,31 @@ body {
 }
 
 #combo-text {
-    margin-top: 4px;
-    font-size: 1.35rem;
+    margin-top: 3px;
+    font-size: 1.2rem;
     font-weight: 800;
-    color: #ff7675;
-    letter-spacing: 0.05em;
-    text-shadow: 0 0 12px rgba(255, 118, 117, 0.7);
+    color: #ff70a6;
+    text-shadow: 0 0 12px rgba(255, 112, 166, 0.75);
     opacity: 0;
-    transform: scale(0.8);
+    transform: scale(0.85);
     transition: opacity 0.2s, transform 0.2s;
 }
 
 #combo-text.active {
     opacity: 1;
-    transform: scale(1.15);
+    transform: scale(1.1);
 }
 
-/* Textos de impacto flotantes */
 #perfect-text {
     position: absolute;
-    top: 220px;
+    top: 196px;
     left: 50%;
     transform: translateX(-50%) scale(0.8);
     font-family: var(--title-font);
-    font-size: 2rem;
+    font-size: 1.65rem;
     font-weight: 900;
     color: var(--accent-gold);
-    text-shadow: 0 0 20px rgba(241, 196, 15, 0.8), 0 4px 10px rgba(0,0,0,0.8);
+    text-shadow: 0 0 20px rgba(250, 204, 21, 0.75), 0 4px 12px rgba(0, 0, 0, 0.85);
     opacity: 0;
     pointer-events: none;
     z-index: 7;
@@ -292,59 +353,49 @@ body {
 }
 
 #perfect-text.animate {
-    animation: perfect-pop 0.9s ease-out forwards;
+    animation: perfect-pop 0.95s ease-out forwards;
 }
 
 @keyframes perfect-pop {
     0% { transform: translateX(-50%) scale(0.6); opacity: 0; }
-    30% { transform: translateX(-50%) scale(1.25); opacity: 1; }
-    70% { transform: translateX(-50%) scale(1.1); opacity: 1; }
-    100% { transform: translateX(-50%) translateY(-25px) scale(0.9); opacity: 0; }
+    28% { transform: translateX(-50%) scale(1.18); opacity: 1; }
+    72% { transform: translateX(-50%) scale(1.04); opacity: 1; }
+    100% { transform: translateX(-50%) translateY(-24px) scale(0.92); opacity: 0; }
 }
 
 #substitution-text {
     position: absolute;
-    top: 270px;
+    top: 245px;
     left: 50%;
     transform: translateX(-50%) scale(0.8);
-    background: rgba(30, 15, 5, 0.85);
-    border: 2px solid #d35400;
-    color: #f39c12;
-    padding: 8px 18px;
-    border-radius: 24px;
-    font-size: 1rem;
+    background: rgba(24, 12, 6, 0.88);
+    border: 2px solid #ea580c;
+    color: #fdba74;
+    padding: 7px 16px;
+    border-radius: 22px;
+    font-size: 0.92rem;
     font-weight: 800;
-    text-shadow: 0 2px 8px rgba(0,0,0,0.8);
     opacity: 0;
     pointer-events: none;
     z-index: 7;
     white-space: nowrap;
-    box-shadow: 0 0 25px rgba(230, 126, 34, 0.6);
 }
 
 #substitution-text.animate {
-    animation: sub-pop 1.3s ease-out forwards;
+    animation: perfect-pop 1.25s ease-out forwards;
 }
 
-@keyframes sub-pop {
-    0% { transform: translateX(-50%) scale(0.7); opacity: 0; }
-    20% { transform: translateX(-50%) scale(1.15); opacity: 1; }
-    80% { transform: translateX(-50%) scale(1); opacity: 1; }
-    100% { transform: translateX(-50%) translateY(-20px); opacity: 0; }
-}
-
-/* Notificación de Power-up recogido */
 #powerup-notification {
     position: absolute;
-    top: 240px;
+    top: 228px;
     left: 50%;
     transform: translateX(-50%);
     background: var(--hud-glass);
     border: 1px solid var(--accent-gold);
     backdrop-filter: blur(12px);
-    padding: 8px 18px;
-    border-radius: 30px;
-    font-size: 0.95rem;
+    padding: 7px 16px;
+    border-radius: 28px;
+    font-size: 0.86rem;
     font-weight: 700;
     opacity: 0;
     pointer-events: none;
@@ -352,35 +403,29 @@ body {
     display: flex;
     align-items: center;
     gap: 8px;
-    box-shadow: 0 8px 24px rgba(241, 196, 15, 0.3);
-    transition: opacity 0.3s, transform 0.3s;
+    white-space: nowrap;
+    transition: opacity 0.25s, transform 0.25s;
 }
 
 #powerup-notification.active {
     opacity: 1;
-    transform: translateX(-50%) translateY(-10px);
+    transform: translateX(-50%) translateY(-8px);
 }
 
-/* Barra de Power-up Activo */
 #active-powerup-bar {
     position: absolute;
-    top: 18px;
-    left: 72px;
-    right: 72px;
+    bottom: 92px;
+    left: 18px;
+    width: 210px;
     background: var(--hud-glass);
     border: 1px solid var(--hud-border);
     backdrop-filter: blur(10px);
-    border-radius: 14px;
-    padding: 6px 12px;
+    border-radius: 13px;
+    padding: 6px 11px;
     display: none;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
     z-index: 9;
-}
-
-#active-powerup-icon {
-    font-size: 1.25rem;
-    filter: drop-shadow(0 0 6px rgba(255, 215, 0, 0.7));
 }
 
 #active-powerup-info {
@@ -391,15 +436,14 @@ body {
 }
 
 #active-powerup-name {
-    font-size: 0.75rem;
+    font-size: 0.7rem;
     font-weight: 700;
-    color: #ffd166;
-    letter-spacing: 0.03em;
+    color: #fde047;
 }
 
 #active-powerup-timer-bar {
     height: 4px;
-    background: rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.16);
     border-radius: 2px;
     overflow: hidden;
 }
@@ -407,62 +451,112 @@ body {
 #active-powerup-timer-fill {
     height: 100%;
     width: 100%;
-    background: linear-gradient(90deg, #f1c40f, #e67e22);
-    transition: width 0.1s linear;
+    background: linear-gradient(90deg, #facc15, #f97316);
 }
 
-/* Instrucciones */
+/* --- BOTÓN DE CORTE KATANA (IAIJUTSU) --- */
+#slash-button {
+    position: absolute;
+    right: 20px;
+    bottom: 54px;
+    z-index: 11;
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    border: 2px solid var(--accent-cyan);
+    background: radial-gradient(circle at 30% 30%, rgba(0, 245, 212, 0.34), rgba(9, 14, 28, 0.88));
+    backdrop-filter: blur(10px);
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    cursor: pointer;
+    box-shadow: 0 8px 26px rgba(0, 245, 212, 0.35);
+    opacity: 0;
+    transform: scale(0.75);
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s, box-shadow 0.2s;
+}
+
+#slash-button.visible {
+    opacity: 1;
+    transform: scale(1);
+    pointer-events: auto;
+}
+
+#slash-button:active {
+    transform: scale(0.92);
+    box-shadow: 0 0 32px rgba(0, 245, 212, 0.8);
+}
+
+.slash-icon {
+    font-size: 1.35rem;
+    line-height: 1;
+}
+
+.slash-label {
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+}
+
+.slash-key {
+    font-size: 0.55rem;
+    color: #99f6e4;
+    font-weight: 600;
+}
+
+/* --- INSTRUCCIONES Y PROGRESO --- */
 #instructions {
     position: absolute;
-    bottom: 54px;
+    bottom: 50px;
     left: 50%;
     transform: translateX(-50%);
     width: calc(100% - 36px);
-    max-width: 340px;
-    padding: 12px 18px;
-    background: rgba(7, 12, 26, 0.72);
+    max-width: 440px;
+    padding: 10px 16px;
+    background: rgba(7, 11, 24, 0.78);
     border: 1px solid var(--hud-border);
     backdrop-filter: blur(14px);
-    border-radius: 20px;
+    border-radius: 18px;
     text-align: center;
     z-index: 4;
     pointer-events: none;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
-    transition: opacity 0.3s;
+    gap: 3px;
 }
 
 .inst-main {
-    font-size: 0.95rem;
+    font-size: 0.88rem;
     font-weight: 700;
-    color: #ffffff;
 }
 
 .inst-sub {
-    font-size: 0.78rem;
-    color: #ff9ff3;
+    font-size: 0.74rem;
+    color: #99f6e4;
     font-weight: 600;
 }
 
-/* Barra de progreso de nivel */
 #progress-bar-container {
     position: absolute;
-    bottom: 16px;
-    left: 24px;
-    right: 24px;
+    bottom: 14px;
+    left: 20px;
+    right: 20px;
     display: flex;
-    flex-direction: column;
-    gap: 5px;
+    align-items: center;
+    gap: 10px;
     z-index: 4;
     pointer-events: none;
 }
 
 #progress-bar {
+    flex: 1;
     height: 7px;
-    background: rgba(7, 12, 26, 0.58);
-    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(7, 12, 26, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.22);
     border-radius: 999px;
     overflow: hidden;
 }
@@ -470,41 +564,36 @@ body {
 #progress-fill {
     height: 100%;
     width: 0%;
-    background: linear-gradient(90deg, #00cec9, #6c5ce7);
-    box-shadow: 0 0 10px rgba(0, 206, 201, 0.7);
-    transition: width 0.35s ease-out;
+    background: linear-gradient(90deg, #00f5d4, #38bdf8, #f72585);
+    transition: width 0.3s ease-out;
 }
 
 #progress-target-text {
-    align-self: flex-end;
-    font-size: 0.74rem;
-    color: #ffffff;
-    background: rgba(7, 12, 26, 0.76);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    padding: 3px 10px;
-    border-radius: 999px;
-    text-align: right;
+    font-size: 0.7rem;
     font-weight: 700;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+    background: rgba(7, 12, 26, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    padding: 2px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
 }
 
-/* Banner de Nivel Superado */
 #level-up-banner {
     position: absolute;
     top: 38%;
     left: 50%;
-    transform: translate(-50%, -50%) scale(0.7);
-    background: linear-gradient(135deg, rgba(20, 25, 55, 0.95), rgba(40, 20, 50, 0.95));
+    transform: translate(-50%, -50%) scale(0.75);
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(49, 16, 66, 0.96));
     border: 2px solid var(--accent-gold);
-    box-shadow: 0 0 45px rgba(241, 196, 15, 0.6);
-    border-radius: 24px;
-    padding: 24px 34px;
+    box-shadow: 0 0 42px rgba(250, 204, 21, 0.55);
+    border-radius: 22px;
+    padding: 20px 30px;
     text-align: center;
     z-index: 15;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    transition: all 0.38s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 #level-up-banner.active {
@@ -515,20 +604,12 @@ body {
 
 #level-up-banner h2 {
     font-family: var(--title-font);
-    font-size: 1.8rem;
+    font-size: 1.65rem;
     color: var(--accent-gold);
-    margin-bottom: 6px;
-    letter-spacing: 0.05em;
-    text-shadow: 0 0 15px rgba(241, 196, 15, 0.8);
+    margin-bottom: 4px;
 }
 
-#level-up-banner p {
-    font-size: 0.95rem;
-    color: #e0e6ed;
-    font-weight: 600;
-}
-
-/* --- PANTALLA DE INICIO --- */
+/* --- PANTALLAS DE INICIO Y GAME OVER --- */
 #start-screen {
     position: absolute;
     inset: 0;
@@ -537,11 +618,11 @@ body {
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    padding: 28px 22px;
+    padding: 24px 20px;
     text-align: center;
-    background: radial-gradient(circle at center, rgba(16, 24, 52, 0.94) 0%, rgba(5, 8, 18, 0.98) 100%);
-    backdrop-filter: blur(10px);
-    transition: opacity 0.5s ease, visibility 0.5s ease;
+    background: radial-gradient(circle at center, rgba(13, 20, 44, 0.86) 0%, rgba(5, 8, 18, 0.94) 100%);
+    backdrop-filter: blur(8px);
+    transition: opacity 0.45s ease, visibility 0.45s ease;
 }
 
 #start-screen.hidden {
@@ -551,55 +632,53 @@ body {
 }
 
 #start-screen .eyebrow {
-    font-size: 0.78rem;
+    font-size: 0.74rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.16em;
-    color: var(--accent-gold);
-    background: rgba(241, 196, 15, 0.12);
-    border: 1px solid rgba(241, 196, 15, 0.25);
-    padding: 6px 14px;
+    color: var(--accent-cyan);
+    background: rgba(0, 245, 212, 0.12);
+    border: 1px solid rgba(0, 245, 212, 0.32);
+    padding: 5px 14px;
     border-radius: 30px;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
 }
 
 .game-title {
     font-family: var(--title-font);
-    font-size: clamp(2rem, 6vw, 2.7rem);
-    line-height: 1.1;
+    font-size: clamp(1.95rem, 5.5vw, 2.75rem);
+    line-height: 1.08;
     font-weight: 900;
-    color: #ffffff;
-    text-shadow: 0 4px 20px rgba(0,0,0,0.8), 0 0 25px rgba(231, 76, 60, 0.3);
+    text-shadow: 0 4px 22px rgba(0, 0, 0, 0.85);
     margin-bottom: 4px;
 }
 
 #start-screen .subtitle {
-    font-size: 1rem;
+    font-size: 0.94rem;
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: #ff7675;
-    margin-bottom: 20px;
-}
-
-/* Selector de Skin / Ninja */
-.skin-selection-container {
-    width: 100%;
-    max-width: 360px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 20px;
-    padding: 12px 14px;
+    color: var(--accent-gold);
     margin-bottom: 18px;
 }
 
+.skin-selection-container {
+    width: 100%;
+    max-width: 370px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 18px;
+    padding: 11px 13px;
+    margin-bottom: 16px;
+}
+
 .section-label {
-    font-size: 0.78rem;
+    font-size: 0.74rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: rgba(255, 255, 255, 0.75);
-    margin-bottom: 10px;
+    color: rgba(255, 255, 255, 0.78);
+    margin-bottom: 9px;
 }
 
 .skin-selector {
@@ -609,28 +688,22 @@ body {
 }
 
 .skin-btn {
-    background: rgba(0, 0, 0, 0.35);
+    background: rgba(0, 0, 0, 0.36);
     border: 2px solid transparent;
-    border-radius: 14px;
-    padding: 8px 4px;
+    border-radius: 13px;
+    padding: 7px 4px;
     cursor: pointer;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
-    transition: all 0.2s;
+    gap: 5px;
+    transition: all 0.18s;
     color: #ffffff;
-}
-
-.skin-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
-    transform: translateY(-2px);
 }
 
 .skin-btn.active {
     border-color: var(--accent-gold);
-    background: rgba(241, 196, 15, 0.15);
-    box-shadow: 0 0 14px rgba(241, 196, 15, 0.3);
+    background: rgba(250, 204, 21, 0.15);
 }
 
 .skin-color-preview {
@@ -640,85 +713,66 @@ body {
     border: 2px solid #ffffff;
 }
 
-.skin-color-preview.red { background: linear-gradient(135deg, #e74c3c, #c0392b); }
-.skin-color-preview.blue { background: linear-gradient(135deg, #3498db, #2980b9); }
-.skin-color-preview.pink { background: linear-gradient(135deg, #fd79a8, #e84393); }
-.skin-color-preview.gold { background: linear-gradient(135deg, #f1c40f, #d35400); }
+.skin-color-preview.red { background: linear-gradient(135deg, #ef4444, #991b1b); }
+.skin-color-preview.blue { background: linear-gradient(135deg, #38bdf8, #1d4ed8); }
+.skin-color-preview.pink { background: linear-gradient(135deg, #f472b6, #be185d); }
+.skin-color-preview.gold { background: linear-gradient(135deg, #facc15, #b45309); }
 
 .skin-name {
     font-size: 0.68rem;
     font-weight: 700;
 }
 
-/* Características destacadas */
 .start-features-hint {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 8px;
-    margin-bottom: 20px;
-    max-width: 360px;
+    gap: 7px;
+    margin-bottom: 18px;
+    max-width: 390px;
 }
 
 .feature-item {
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 700;
     background: rgba(255, 255, 255, 0.08);
     padding: 5px 10px;
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 11px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+#loader {
+    display: none;
 }
 
 #start-button {
-    padding: 16px 36px;
-    width: min(100%, 300px);
-    font-size: 1.15rem;
+    padding: 15px 34px;
+    width: min(100%, 290px);
+    font-size: 1.1rem;
     font-family: var(--primary-font);
     font-weight: 800;
     color: #ffffff;
-    background: linear-gradient(135deg, #ff416c, #ff4b2b);
+    background: linear-gradient(135deg, #ff2a54, #f97316);
     border: none;
     border-radius: 999px;
     cursor: pointer;
-    box-shadow: 0 10px 30px rgba(255, 65, 108, 0.45);
-    transition: transform 0.2s, box-shadow 0.2s;
-    margin-bottom: 12px;
+    box-shadow: 0 10px 28px rgba(255, 42, 84, 0.45);
+    transition: transform 0.18s, box-shadow 0.18s;
+    margin-bottom: 10px;
 }
 
 #start-button:hover {
-    transform: translateY(-3px) scale(1.02);
-    box-shadow: 0 14px 35px rgba(255, 65, 108, 0.6);
-}
-
-#start-button:active {
-    transform: translateY(1px);
+    transform: translateY(-2px);
+    box-shadow: 0 14px 34px rgba(255, 42, 84, 0.6);
 }
 
 #start-hint {
-    font-size: 0.84rem;
-    line-height: 1.4;
-    color: rgba(255, 255, 255, 0.7);
-    max-width: 320px;
+    font-size: 0.8rem;
+    line-height: 1.42;
+    color: rgba(255, 255, 255, 0.72);
+    max-width: 360px;
 }
 
-/* Loader */
-#loader {
-    display: none;
-    border: 3px solid rgba(255, 255, 255, 0.2);
-    border-radius: 50%;
-    border-top: 3px solid #ffffff;
-    width: 34px;
-    height: 34px;
-    animation: spin 0.8s linear infinite;
-    margin-bottom: 16px;
-}
-
-@keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
-}
-
-/* --- PANTALLA DE GAME OVER --- */
 #game-over-screen {
     position: absolute;
     inset: 0;
@@ -726,12 +780,12 @@ body {
     display: flex;
     justify-content: center;
     align-items: center;
-    padding: 24px;
-    background: rgba(5, 7, 15, 0.92);
-    backdrop-filter: blur(14px);
+    padding: 20px;
+    background: rgba(5, 7, 15, 0.9);
+    backdrop-filter: blur(12px);
     opacity: 0;
     visibility: hidden;
-    transition: opacity 0.5s ease, visibility 0.5s ease;
+    transition: opacity 0.4s ease, visibility 0.4s ease;
 }
 
 #game-over-screen.active {
@@ -741,24 +795,24 @@ body {
 
 .game-over-card {
     width: 100%;
-    max-width: 360px;
-    background: linear-gradient(160deg, rgba(25, 32, 58, 0.85), rgba(12, 16, 32, 0.95));
+    max-width: 380px;
+    background: linear-gradient(160deg, rgba(22, 30, 56, 0.92), rgba(10, 14, 28, 0.98));
     border: 1px solid var(--hud-border);
-    border-radius: 28px;
-    padding: 28px 24px;
+    border-radius: 26px;
+    padding: 24px 22px;
     text-align: center;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
 }
 
 .defeat-badge {
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.15em;
-    color: #ff6b6b;
-    background: rgba(255, 107, 107, 0.15);
-    border: 1px solid rgba(255, 107, 107, 0.3);
-    padding: 6px 14px;
+    color: #ff70a6;
+    background: rgba(255, 112, 166, 0.14);
+    border: 1px solid rgba(255, 112, 166, 0.3);
+    padding: 5px 13px;
     border-radius: 20px;
     display: inline-block;
     margin-bottom: 8px;
@@ -766,45 +820,37 @@ body {
 
 .game-over-card h1 {
     font-family: var(--title-font);
-    font-size: 1.9rem;
-    font-weight: 900;
-    color: #ffffff;
-    margin-bottom: 20px;
-    letter-spacing: 0.05em;
+    font-size: 1.85rem;
+    margin-bottom: 16px;
 }
 
 .stats-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    margin-bottom: 18px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 16px;
 }
 
 .stat-box {
     background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 16px;
-    padding: 10px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 14px;
+    padding: 9px 6px;
     display: flex;
     flex-direction: column;
-    gap: 3px;
-}
-
-.stat-box.full-width {
-    grid-column: span 2;
+    gap: 2px;
 }
 
 .stat-label {
-    font-size: 0.72rem;
-    color: rgba(255, 255, 255, 0.65);
+    font-size: 0.66rem;
+    color: rgba(255, 255, 255, 0.68);
     font-weight: 600;
     text-transform: uppercase;
 }
 
 .stat-value {
-    font-size: 1.4rem;
+    font-size: 1.25rem;
     font-weight: 800;
-    color: #ffffff;
 }
 
 .stat-value.highlight {
@@ -813,45 +859,28 @@ body {
 
 #new-high-score-text {
     display: none;
-    font-size: 0.88rem;
+    font-size: 0.85rem;
     font-weight: 800;
     color: var(--accent-gold);
-    margin-bottom: 16px;
-    letter-spacing: 0.05em;
-    animation: gold-pulse 1.2s infinite ease-in-out;
-}
-
-@keyframes gold-pulse {
-    0%, 100% { transform: scale(1); filter: drop-shadow(0 0 5px rgba(241, 196, 15, 0.5)); }
-    50% { transform: scale(1.05); filter: drop-shadow(0 0 15px rgba(241, 196, 15, 0.9)); }
+    margin-bottom: 14px;
 }
 
 #restart-button {
     width: 100%;
-    padding: 16px;
-    font-size: 1.1rem;
+    padding: 14px;
+    font-size: 1.05rem;
     font-family: var(--primary-font);
     font-weight: 800;
-    color: #ffffff;
-    background: linear-gradient(135deg, #00b894, #00cec9);
+    color: #061318;
+    background: linear-gradient(135deg, #00f5d4, #38bdf8);
     border: none;
     border-radius: 999px;
     cursor: pointer;
-    box-shadow: 0 10px 25px rgba(0, 184, 148, 0.4);
-    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: 0 10px 25px rgba(0, 245, 212, 0.35);
 }
 
-#restart-button:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 12px 30px rgba(0, 184, 148, 0.6);
-}
-
-#restart-button:active {
-    transform: translateY(1px);
-}
-
-/* --- ADAPTACIÓN RESPONSIVA Y PANTALLA COMPLETA --- */
-@media (max-width: 520px) {
+/* --- MÓVIL VERTICAL FULL-BLEED --- */
+@media (max-width: 560px) {
     body {
         align-items: flex-start;
         background: #060913;
@@ -868,58 +897,36 @@ body {
     }
 
     .top-nav-buttons {
-        top: calc(14px + env(safe-area-inset-top, 0px));
-        left: 14px;
-        right: 14px;
+        top: calc(12px + env(safe-area-inset-top, 0px));
+        left: 12px;
+        right: 12px;
+    }
+
+    #mission-chip {
+        max-width: 185px;
+        font-size: 0.68rem;
+        padding: 5px 10px;
     }
 
     #game-hud {
-        top: calc(68px + env(safe-area-inset-top, 0px));
-        left: 14px;
-        right: 14px;
+        top: calc(62px + env(safe-area-inset-top, 0px));
+        left: 12px;
+        right: 12px;
     }
 
-    #score-wrapper {
-        top: calc(125px + env(safe-area-inset-top, 0px));
-    }
-
-    #score {
-        font-size: 3.3rem;
-    }
-
-    #instructions {
-        bottom: calc(48px + env(safe-area-inset-bottom, 0px));
-    }
-
-    #progress-bar-container {
-        bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-        left: 16px;
-        right: 16px;
+    .slash-key {
+        display: none;
     }
 }
 
-/* ===========================================================
-   ESCRITORIO: ESCENARIO APAISADO
-   El juego dejaba una franja vertical de 460px en pantallas
-   grandes. A partir de 900px se usa un escenario 16:9 para
-   aprovechar el monitor; la cámara 3D ya adapta su encuadre
-   según el aspect ratio (ver updateCameraFraming()).
-   =========================================================== */
-@media (min-width: 900px) {
+/* --- ESCENARIO PANORÁMICO CINEMATOGRÁFICO (TABLET / NOTEBOOK / ESCRITORIO) --- */
+@media (min-width: 720px) and (min-aspect-ratio: 11/10) {
     #game-container {
-        width: min(100vw - 48px, 1180px);
-        height: min(calc(var(--app-height, 100dvh) - 48px), 664px);
+        width: min(100vw - 36px, 1200px);
+        height: min(calc(var(--app-height, 100dvh) - 36px), 680px);
     }
 
-    /* El contenido de los overlays no debe estirarse a lo ancho */
-    #start-screen > *,
-    #game-over-screen .game-over-card {
-        max-width: 560px;
-    }
-
-    /* El cartel de ayuda ya viene centrado; en apaisado solo se le permite
-       ocupar más ancho para que el texto no quede en tres renglones. */
     #instructions {
-        max-width: 620px;
+        max-width: 560px;
     }
 }
