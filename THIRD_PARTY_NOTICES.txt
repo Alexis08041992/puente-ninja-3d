@@ -1,0 +1,22 @@
+DEPENDENCIAS DE TERCEROS INCLUIDAS
+=================================
+
+Esta distribución incluye copias locales de las siguientes bibliotecas para
+permitir el funcionamiento sin servicios externos:
+
+- Three.js r128
+  Motor de renderizado 3D por WebGL (escenario, personaje, plataformas y efectos).
+  Licencia MIT.
+  Sitio del proyecto: https://threejs.org/
+
+- Tone.js 14.7.77
+  Síntesis de audio en tiempo real (no se distribuyen archivos de sonido:
+  todos los efectos se generan por síntesis en el navegador).
+  Licencia MIT.
+  Sitio del proyecto: https://tonejs.github.io/
+
+Las declaraciones de licencia originales se conservan dentro de los archivos
+JavaScript distribuidos en la carpeta vendor.
+
+Las tipografías Cinzel y Poppins se cargan desde Google Fonts y cuentan con
+alternativas del sistema declaradas en CSS si no llegan a descargarse.

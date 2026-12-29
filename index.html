@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <link rel="canonical" href="https://alexisojeda.com.ar/publico/apps/02-juegos/Stick%20Hero%20Ninja/index.html">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Desafío del Puente Ninja 3D</title>
+    
+    <meta name="description" content="Desafío del Puente Ninja 3D: juego de precisión y reflejos en 3D. Estira el puente exacto, esquiva obstáculos, realiza acrobacias ninja invertidas y domina los 5 biomas.">
+    <meta property="og:title" content="Desafío del Puente Ninja 3D">
+    <meta property="og:description" content="Juego arcade de precisión ninja en 3D con Three.js: 3 vidas, ítems especiales, acrobacias y biomas dinámicos.">
+    <meta property="og:image" content="assets/images/ninjarojo.svg">
+    <link rel="icon" href="assets/images/ninjarojo.svg" type="image/svg+xml">
+
+    <!-- Fuentes y Librerías Externas -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Three.js (motor 3D) y Tone.js (síntesis de audio) servidos localmente:
+         el juego no depende de un CDN externo para poder abrirse. -->
+    <script src="vendor/three.min.js"></script>
+    <script src="vendor/Tone.js"></script>
+
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="game-container">
+        <!-- Canvas donde Three.js renderizará el mundo 3D -->
+        <canvas id="game-canvas"></canvas>
+        
+        <!-- Controles Superiores: Pantalla Completa y Silencio -->
+        <div class="top-nav-buttons">
+            <button id="fullscreen-button" title="Pantalla completa" aria-label="Activar pantalla completa">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+            </button>
+            <button id="mute-button" aria-label="Silenciar o activar sonido">
+                <svg id="icon-unmuted" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+                <svg id="icon-muted" style="display: none;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>
+            </button>
+        </div>
+
+        <!-- HUD Principal en Juego -->
+        <header id="game-hud">
+            <!-- Vidas (3 Corazones Ninja) -->
+            <div id="lives-container" title="Vidas restantes">
+                <span class="life-heart active" id="life-1">
+                    <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                </span>
+                <span class="life-heart active" id="life-2">
+                    <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                </span>
+                <span class="life-heart active" id="life-3">
+                    <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                </span>
+            </div>
+
+            <!-- Contador de Gemas / Cerezas -->
+            <div id="gems-counter" title="Cerezas Ninja">
+                <span class="gem-icon">🍒</span>
+                <span id="gems-count">0</span>
+            </div>
+
+            <!-- Nivel y Bioma -->
+            <div id="level-badge">
+                <span id="level-number">Nivel 1</span>
+                <span id="biome-name">Valle Sakura</span>
+            </div>
+        </header>
+
+        <!-- Puntuación Central y Combos -->
+        <div id="score-wrapper">
+            <div id="score">0</div>
+            <div id="combo-text">Combo x2</div>
+        </div>
+        
+        <div id="perfect-text">¡PERFECTO! +2</div>
+        <div id="substitution-text">¡JUTSU DE SUSTITUCIÓN! 🪵</div>
+        
+        <!-- Notificaciones de Power-up recogido -->
+        <div id="powerup-notification"></div>
+
+        <!-- Indicador de Power-up activo con tiempo restante -->
+        <div id="active-powerup-bar">
+            <div id="active-powerup-icon">⚡</div>
+            <div id="active-powerup-info">
+                <span id="active-powerup-name">Super Estiramiento</span>
+                <div id="active-powerup-timer-bar"><div id="active-powerup-timer-fill"></div></div>
+            </div>
+        </div>
+
+        <!-- Instrucciones en pantalla -->
+        <div id="instructions">
+            <span class="inst-main">Mantén pulsado para estirar el puente</span>
+            <span class="inst-sub">¡Al cruzar, toca para voltearte bajo el puente! 🥋</span>
+        </div>
+
+        <!-- Barra de progreso del nivel -->
+        <div id="progress-bar-container">
+            <div id="progress-bar">
+                <div id="progress-fill"></div>
+            </div>
+            <span id="progress-target-text">0 / 6 para Nivel 2</span>
+        </div>
+        
+        <!-- Banner de Nivel Desbloqueado -->
+        <div id="level-up-banner">
+            <h2>¡NIVEL SUPERADO!</h2>
+            <p id="new-biome-announcement">Has llegado al Bosque de Bambú</p>
+        </div>
+
+        <!-- Pantalla de Inicio -->
+        <div id="start-screen">
+            <span class="eyebrow">Arcade de Precisión 3D</span>
+            <h1 class="game-title">DESAFÍO DEL PUENTE</h1>
+            <p class="subtitle">Edición Ninja 3D</p>
+            
+            <div class="skin-selection-container">
+                <p class="section-label">Selecciona tu Ninja</p>
+                <div class="skin-selector">
+                    <button class="skin-btn active" data-skin="rojo" title="Ninja Carmesí">
+                        <span class="skin-color-preview red"></span>
+                        <span class="skin-name">Carmesí</span>
+                    </button>
+                    <button class="skin-btn" data-skin="azul" title="Sombra Azul">
+                        <span class="skin-color-preview blue"></span>
+                        <span class="skin-name">Sombra</span>
+                    </button>
+                    <button class="skin-btn" data-skin="rosa" title="Flor de Sakura">
+                        <span class="skin-color-preview pink"></span>
+                        <span class="skin-name">Sakura</span>
+                    </button>
+                    <button class="skin-btn" data-skin="dorado" title="Maestro Dorado">
+                        <span class="skin-color-preview gold"></span>
+                        <span class="skin-name">Dorado</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="start-features-hint">
+                <div class="feature-item">❤️ 3 Vidas</div>
+                <div class="feature-item">⚡ Ítems Especiales</div>
+                <div class="feature-item">🌸 5 Biomas 3D</div>
+                <div class="feature-item">🤸 Voltereta Invertida</div>
+            </div>
+
+            <div id="loader"></div>
+            <button id="start-button">Comenzar Partida</button>
+            <p id="start-hint">Mantén presionado para hacer crecer el puente y suelta para colocarlo con precisión.</p>
+        </div>
+        
+        <!-- Pantalla de Fin de Partida (Game Over) -->
+        <div id="game-over-screen">
+            <div class="game-over-card">
+                <span class="defeat-badge">Fin de la Partida</span>
+                <h1>HONOR NINJA</h1>
+                
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <span class="stat-label">Puntuación</span>
+                        <span class="stat-value" id="final-score">0</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">Mejor Récord</span>
+                        <span class="stat-value highlight" id="high-score">0</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">Nivel Final</span>
+                        <span class="stat-value" id="final-level">1</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">Cerezas 🍒</span>
+                        <span class="stat-value" id="final-gems">0</span>
+                    </div>
+                    <div class="stat-box full-width">
+                        <span class="stat-label">Aterrizajes Perfectos</span>
+                        <span class="stat-value" id="final-perfects">0</span>
+                    </div>
+                </div>
+
+                <p id="new-high-score-text">🏆 ¡NUEVO RÉCORD PERSONAL! 🏆</p>
+                
+                <button id="restart-button">Reintentar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script principal con Three.js y lógica completa del juego -->
+    <script src="js/script.js"></script>
+</body>
+</html>

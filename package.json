@@ -1,0 +1,12 @@
+{
+  "name": "puente-ninja-3d",
+  "version": "1.0.0",
+  "description": "Arcade 3D interactivo en navegador con Three.js y síntesis de audio procedural en Tone.js: cinco biomas dinámicos, física de precisión y soporte móvil/escritorio.",
+  "private": false,
+  "license": "MIT",
+  "author": "Alexis Ojeda (https://alexisojeda.com.ar)",
+  "scripts": {
+    "test": "node --test tests/verify.test.mjs",
+    "start": "npx --yes serve ."
+  }
+}
