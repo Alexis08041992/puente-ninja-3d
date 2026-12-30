@@ -1,13 +1,15 @@
-# Desafío del Puente Ninja 3D — Edición Shinobi Pro (`v2.0.0`)
+# Desafío del Puente Ninja 3D — Edición Shinobi Pro (`v2.1.0`)
+
+[Read in English](README.en.md) · [![Pruebas](https://github.com/Alexis08041992/puente-ninja-3d/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Alexis08041992/puente-ninja-3d/actions/workflows/tests.yml)
 
 Arcade 3D de acción y precisión en tiempo real construido con **`Three.js`** (shader atmosférico GLSL, personaje Shinobi articulado con katana y estela 3D) y banda sonora japonesa generativa/adaptativa en **`Tone.js`**, ejecutable directamente en móvil y escritorio sin servidores ni CDNs externos de código o audio.
 
 - **Jugar en vivo:** [alexisojeda.com.ar/publico/apps/02-juegos/Stick%20Hero%20Ninja/](https://alexisojeda.com.ar/publico/apps/02-juegos/Stick%20Hero%20Ninja/index.html)
-- **Releases comparables:** [`v1.0.0` (prototipo inicial)](https://github.com/Alexis08041992/puente-ninja-3d/releases/tag/v1.0.0) → [`v2.0.0` (Edición Shinobi Pro)](https://github.com/Alexis08041992/puente-ninja-3d/releases/tag/v2.0.0)
+- **Releases comparables:** [`v1.0.0` (prototipo inicial)](https://github.com/Alexis08041992/puente-ninja-3d/releases/tag/v1.0.0) → [`v2.0.0` (Edición Shinobi Pro)](https://github.com/Alexis08041992/puente-ninja-3d/releases/tag/v2.0.0) → [`v2.1.0` (controles móviles)](https://github.com/Alexis08041992/puente-ninja-3d/releases/tag/v2.1.0)
 
 ---
 
-## Caso de Evolución Documentada: `v1.0.0` → `v2.0.0`
+## Caso de Evolución Documentada: `v1.0.0` → `v2.1.0`
 
 Este repositorio conserva etiquetadas ambas etapas para mostrar de forma verificable cómo evolucionó el proyecto desde un clon arcade básico hasta una arquitectura modular completa.
 
@@ -52,7 +54,7 @@ index.html
 
 ## 3. Flujo con IA y auditoría humana
 
-El salto `v1.0.0 → v2.0.0` se desarrolló asistido por agentes (**Antigravity**) bajo revisión técnica e inspección visual paso a paso en navegador real, detectando y corrigiendo cuatro problemas concretos:
+El salto `v1.0.0 → v2.1.0` se desarrolló asistido por agentes (**Antigravity**) bajo revisión técnica e inspección visual paso a paso en navegador real, detectando y corrigiendo cinco problemas concretos:
 
 1. **Incompatibilidad de API con `Three.js r128` (`CapsuleGeometry`):** `vendor/three.min.js` corresponde a la revisión `r128`, donde `THREE.CapsuleGeometry` aún no existía (se incorporó recién en `r139`). Antes de escribir el rig del personaje se auditó el runtime en un sandbox `node:vm` y se implementó `createCapsuleGeometry` mediante `THREE.LatheGeometry` en `js/geometry.js`, evitando fallos en tiempo de ejecución.
 2. **Columnas desconectadas y partículas cuadradas en `v1.0.0`:** la auditoría visual sobre la captura base reveló que en `v1.0.0` el fuste de los pilares comenzaba en `y = -4.0` mientras la tarima terminaba en `y = -0.55`, dejando 3,45 unidades de vacío flotante, y `PointsMaterial` renderizaba cuadrados grises sin mapa alfa. En `v2.0.0` se rediseñó la unión arquitectónica completa (*tarima → alero kawara → cuello kumimono → fuste continuo*) y se generó una textura elíptica suave por `CanvasTexture`.
@@ -77,7 +79,7 @@ Verifica:
 - Evaluación matemática de aterrizajes normales, perfectos y ventana expandida en *Furia Shinobi*.
 - Interacción de combate *Iaijutsu* (`slashed` sobre Orbes Oni, colisión por carril y esquive `dodged` sobre Shurikens de Sombra).
 - Progresión determinista del medidor de Furia, multiplicadores de puntaje y misiones dinámicas.
-- Contrato completo de elementos interactivos del HUD `v2.0`.
+- Contrato completo de elementos interactivos del HUD `v2.1`.
 
 ### Jugar en local
 
@@ -85,7 +87,7 @@ Verifica:
 npx --yes serve .
 ```
 
-- **Controles:** Mantener `Espacio` / `Click` / `Toque` para canalizar y estirar el puente · Tocar pantalla / `Espacio` / `↓` durante la carrera para invertirse · Botón `⚔️ CORTE` / `D` / `E` / `Shift` / `→` para cortar Orbes Oni con la katana · `B` música · `M` efectos · `F` pantalla completa.
+- **Controles:** Mantener `Espacio` / `Click` / `Toque` para canalizar y estirar el puente · Tocar pantalla / `Espacio` / `↓` durante la carrera para invertirse · Botón `⚔️ KATANA` / `D` / `E` / `Shift` / `→` para cortar Orbes Oni con la katana · `B` música · `M` efectos · `F` pantalla completa.
 
 ---
 

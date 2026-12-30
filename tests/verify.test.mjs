@@ -131,7 +131,7 @@ test('Fury meter, scoring multipliers and dynamic missions progress deterministi
   assert.equal(step2.reward, m.reward);
 });
 
-test('HUD v2.0 contract includes Fury meter, Mission chip, Music control and Katana Slash button', () => {
+test('HUD v2.1 contract includes Fury meter, Mission chip, Music control and Katana Slash button', () => {
   const requiredIds = [
     'game-container',
     'game-canvas',
@@ -146,6 +146,14 @@ test('HUD v2.0 contract includes Fury meter, Mission chip, Music control and Kat
     'final-slashes',
   ];
   for (const id of requiredIds) {
-    assert.match(html, new RegExp(`id="${id}"`), `Missing HUD v2.0 element #${id}`);
+    assert.match(html, new RegExp(`id="${id}"`), `Missing HUD v2.1 element #${id}`);
+  }
+});
+
+test('The title, description and start screen reflect the package release', () => {
+  const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const current = 'v' + version.split('.').slice(0, 2).join('.');
+  for (const element of [/<title>(.*?)<\/title>/, /<meta name="description" content="([^"]+)"/, /<span class="eyebrow">(.*?)<\/span>/]) {
+    assert.ok(html.match(element)?.[1].includes(current), `Missing ${current} in ${element}`);
   }
 });
