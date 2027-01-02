@@ -4,12 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { BIOMES, NINJA_SKINS, PHYSICS } from '../js/config.js';
+import { BIOMES, NINJA_SKINS, DOJO_RANKS, PHYSICS } from '../js/config.js';
 import {
   evaluateStickLanding,
   computeLandingPoints,
   updateFuryMeter,
   evaluateObstacleInteraction,
+  evaluateUnderWallWarning,
+  getDojoRank,
+  tryUnlockSkin,
   createMission,
   advanceMission,
 } from '../js/gameplay.js';
@@ -34,10 +37,12 @@ test('Local vendor engines and modular ES architecture exist without external sc
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required file: ${rel}`);
   }
   assert.equal(BIOMES.length, 5);
-  assert.ok(Object.keys(NINJA_SKINS).length >= 4);
+  assert.ok(BIOMES.every((b) => b.themeProp && b.wallStyle && Array.isArray(b.bassNotes)));
+  assert.equal(Object.keys(NINJA_SKINS).length, 6);
+  assert.ok(DOJO_RANKS.length >= 6);
 });
 
-test('evaluateStickLanding detects normal hits, perfect center landings and Fury expanded window', () => {
+test('evaluateStickLanding detects normal hits, perfect center landings, Fury window and Coyote Save', () => {
   const miss = evaluateStickLanding({
     stickStartX: 2,
     stickLength: 1.5,
@@ -46,6 +51,26 @@ test('evaluateStickLanding detects normal hits, perfect center landings and Fury
   });
   assert.equal(miss.isSuccess, false);
   assert.equal(miss.isPerfect, false);
+
+  // Near-miss within COYOTE_SAVE_MARGIN (0.30m) fails normally, succeeds with allowCoyoteSave
+  const shortWithoutCoyote = evaluateStickLanding({
+    stickStartX: 2,
+    stickLength: 1.82,
+    platformX: 4,
+    platformWidth: 2,
+    allowCoyoteSave: false,
+  });
+  const shortWithCoyote = evaluateStickLanding({
+    stickStartX: 2,
+    stickLength: 1.82,
+    platformX: 4,
+    platformWidth: 2,
+    allowCoyoteSave: true,
+  });
+  assert.equal(shortWithoutCoyote.isSuccess, false);
+  assert.equal(shortWithCoyote.isSuccess, true);
+  assert.equal(shortWithCoyote.isCoyoteSave, true);
+  assert.equal(shortWithCoyote.isPerfect, false);
 
   const exactCenter = evaluateStickLanding({
     stickStartX: 2,
@@ -56,7 +81,6 @@ test('evaluateStickLanding detects normal hits, perfect center landings and Fury
   assert.equal(exactCenter.isSuccess, true);
   assert.equal(exactCenter.isPerfect, true);
 
-  // Offset 0.72 falls outside standard radius (0.56) but inside Fury radius (0.88)
   const edgeOffset = 3.0 + 0.72;
   const normalAttempt = evaluateStickLanding({
     stickStartX: 2,
@@ -76,18 +100,33 @@ test('evaluateStickLanding detects normal hits, perfect center landings and Fury
   assert.equal(furyAttempt.isPerfect, true);
 });
 
-test('evaluateObstacleInteraction handles Katana Iaijutsu cuts, collisions and opposite-lane dodges', () => {
+test('evaluateObstacleInteraction handles normal Iaijutsu cuts, Critical Issen parries, collisions and dodges', () => {
   const oni = { kind: 'oni_orb', x: 5.0, isUnder: false, resolved: false };
 
-  const cut = evaluateObstacleInteraction({
-    heroX: 3.8,
+  // Standard early Iaijutsu cut (dx = 1.4 > ISSEN_RANGE)
+  const earlyCut = evaluateObstacleInteraction({
+    heroX: 3.6,
     isFlipped: false,
     slashActive: true,
     furyActive: false,
     obstacle: oni,
   });
-  assert.equal(cut.action, 'slashed');
-  assert.ok(cut.bonusPoints >= 3);
+  assert.equal(earlyCut.action, 'slashed');
+  assert.equal(earlyCut.isIssen, false);
+  assert.equal(earlyCut.bonusPoints, 3);
+
+  // Critical close-range Issen cut (dx = 0.55 <= ISSEN_RANGE)
+  const issenCut = evaluateObstacleInteraction({
+    heroX: 4.45,
+    isFlipped: false,
+    slashActive: true,
+    furyActive: false,
+    obstacle: oni,
+  });
+  assert.equal(issenCut.action, 'slashed');
+  assert.equal(issenCut.isIssen, true);
+  assert.equal(issenCut.bonusPoints, 7);
+  assert.ok(issenCut.furyGain >= 50);
 
   const crash = evaluateObstacleInteraction({
     heroX: 4.85,
@@ -110,6 +149,26 @@ test('evaluateObstacleInteraction handles Katana Iaijutsu cuts, collisions and o
   assert.ok(dodge.furyGain > 0);
 });
 
+test('Under-wall warning, Dojo rank progression and cherry armor unlocking behave deterministically', () => {
+  assert.equal(evaluateUnderWallWarning({ heroX: 3.0, isFlipped: true, nextPlatformX: 4.2 }), true);
+  assert.equal(evaluateUnderWallWarning({ heroX: 1.0, isFlipped: true, nextPlatformX: 4.2 }), false);
+  assert.equal(evaluateUnderWallWarning({ heroX: 3.0, isFlipped: false, nextPlatformX: 4.2 }), false);
+
+  assert.equal(getDojoRank(0).current.title, 'Genin');
+  assert.equal(getDojoRank(250).current.title, 'Leyenda Shinobi');
+  assert.equal(getDojoRank(250).next, null);
+
+  const denied = tryUnlockSkin('relampago', 10, []);
+  assert.equal(denied.ok, false);
+  assert.equal(denied.needed, 10);
+
+  const unlocked = tryUnlockSkin('relampago', 30, []);
+  assert.equal(unlocked.ok, true);
+  assert.equal(unlocked.alreadyUnlocked, false);
+  assert.equal(unlocked.remainingBank, 10);
+  assert.deepEqual(unlocked.unlocked, ['relampago']);
+});
+
 test('Fury meter, scoring multipliers and dynamic missions progress deterministically', () => {
   assert.deepEqual(updateFuryMeter(70, 36), { fury: 100, readyToTrigger: true });
 
@@ -122,19 +181,26 @@ test('Fury meter, scoring multipliers and dynamic missions progress deterministi
   });
   assert.ok(pts >= 20);
 
-  let m = createMission(1); // slash mission (target 2)
+  const m = createMission(1); // slash mission (target 2)
   assert.equal(m.type, 'slash');
-  let step1 = advanceMission(m, 'slash', 1);
-  assert.equal(step1.completedNow, false);
-  let step2 = advanceMission(m, 'slash', 1);
-  assert.equal(step2.completedNow, true);
-  assert.equal(step2.reward, m.reward);
+  assert.equal(advanceMission(m, 'slash', 1).completedNow, false);
+  const done = advanceMission(m, 'slash', 1);
+  assert.equal(done.completedNow, true);
+  assert.equal(done.reward, m.reward);
+
+  const issenMission = createMission(5);
+  assert.equal(issenMission.type, 'issen');
+  assert.equal(advanceMission(issenMission, 'issen', 1).completedNow, true);
 });
 
-test('HUD v2.1 contract includes Fury meter, Mission chip, Music control and Katana Slash button', () => {
+test('HUD v3.0 contract includes Dojo status, Issen flash, Wall warning, Fury meter, Mission chip and Katana button', () => {
   const requiredIds = [
     'game-container',
     'game-canvas',
+    'issen-flash',
+    'wall-warning-pill',
+    'dojo-rank-name',
+    'cherry-bank-count',
     'fullscreen-button',
     'music-button',
     'mute-button',
@@ -146,7 +212,7 @@ test('HUD v2.1 contract includes Fury meter, Mission chip, Music control and Kat
     'final-slashes',
   ];
   for (const id of requiredIds) {
-    assert.match(html, new RegExp(`id="${id}"`), `Missing HUD v2.1 element #${id}`);
+    assert.match(html, new RegExp(`id="${id}"`), `Missing HUD v3.0 element #${id}`);
   }
 });
 

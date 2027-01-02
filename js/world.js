@@ -1,9 +1,11 @@
 /**
- * world.js — Escenario 3D Cinematográfico v2.0:
- * - SkyDome GLSL con degradado tri-banda, estrellas titilantes y relámpagos dinámicos
- * - Monte Fuji catenario continuo, cordilleras fractales, arcos Torii y mar de nubes Unkai animado
- * - Plataformas de Templo conectadas desde la tarima hasta el abismo (sin huecos) + pilares móviles
- * - Obstáculos interactivos (Orbes Oni cortables en 2 mitades y Shurikens de Sombra) + VFX suaves
+ * world.js — Escenario 3D Cinematográfico v3.0:
+ * - SkyDome GLSL con resplandor solar/lunar direccional, estrellas titilantes y relámpagos 3D ramificados
+ * - Cumbres con meseta real (pagodas, pinos y Torii apoyados sobre roca firme, sin flotar en pendientes)
+ * - 5 Capas Escénicas Exclusivas por Bioma (cerezos + puente rojo, cañas de bambú mecidas por el viento,
+ *   tejados feudales iluminados, corredor Senbon Torii nevado y columnas imperiales con fuego dracónico)
+ * - Plataformas texturizadas proceduralmente (tablones de cedro, muros Ishigaki/templo, tejas Kawara y faroles con halo real)
+ * - Bastón Bō segmentado con rebote elástico al impactar + Shurikens patrulleros/oscilantes + VFX de Corte Issen
  */
 
 import { BIOMES, PHYSICS } from './config.js';
@@ -11,6 +13,10 @@ import {
   createFujiGeometry,
   createJaggedMountainGeometry,
   createSoftParticleTexture,
+  createGlowSpriteTexture,
+  createCedarWoodTexture,
+  createTempleWallTexture,
+  createKawaraTileTexture,
 } from './geometry.js';
 
 const SKY_VERTEX_SHADER = `
@@ -26,6 +32,7 @@ const SKY_FRAGMENT_SHADER = `
   uniform vec3 uTopColor;
   uniform vec3 uMidColor;
   uniform vec3 uHorizonColor;
+  uniform vec3 uSunColor;
   uniform float uStarIntensity;
   uniform float uLightning;
   uniform float uTime;
@@ -37,19 +44,24 @@ const SKY_FRAGMENT_SHADER = `
 
   void main() {
     float h = clamp(vWorldPos.y * 0.5 + 0.5, 0.0, 1.0);
-    vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.42, 0.66, h));
-    col = mix(col, uTopColor, smoothstep(0.64, 0.96, h));
+    vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.42, 0.67, h));
+    col = mix(col, uTopColor, smoothstep(0.65, 0.96, h));
 
-    if (uStarIntensity > 0.01 && h > 0.52) {
-      vec2 grid = floor(vWorldPos.xy * 150.0 + vWorldPos.z * 70.0);
+    // Resplandor atmosférico direccional alrededor del sol/luna
+    vec3 sunDir = normalize(vec3(0.18, 0.2, -0.96));
+    float sunGlow = pow(max(0.0, dot(normalize(vWorldPos), sunDir)), 9.0);
+    col += uSunColor * sunGlow * 0.26;
+
+    if (uStarIntensity > 0.01 && h > 0.51) {
+      vec2 grid = floor(vWorldPos.xy * 155.0 + vWorldPos.z * 72.0);
       float n = hash(grid);
-      if (n > 0.992) {
-        float twinkle = 0.55 + 0.45 * sin(uTime * 3.2 + n * 80.0);
-        col += vec3(twinkle * uStarIntensity * smoothstep(0.52, 0.8, h));
+      if (n > 0.9915) {
+        float twinkle = 0.52 + 0.48 * sin(uTime * 3.1 + n * 85.0);
+        col += vec3(twinkle * uStarIntensity * smoothstep(0.51, 0.8, h));
       }
     }
 
-    col += vec3(0.75, 0.82, 1.0) * uLightning * smoothstep(0.35, 0.95, h);
+    col += vec3(0.78, 0.85, 1.0) * uLightning * smoothstep(0.32, 0.95, h);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -59,6 +71,7 @@ export class ScenicEnvironment3D {
     this.THREE = THREE;
     this.scene = scene;
     this.group = new THREE.Group();
+    this.glowTex = createGlowSpriteTexture(THREE);
 
     const b = BIOMES[0];
     this.currentColors = {
@@ -72,6 +85,7 @@ export class ScenicEnvironment3D {
       groundCloud: new THREE.Color(b.groundCloud),
     };
     this.targetBiome = b;
+    this.activeBiomeId = b.id;
     this.starIntensity = b.starIntensity;
     this.lightningFlash = 0;
     this.time = 0;
@@ -81,6 +95,7 @@ export class ScenicEnvironment3D {
       uTopColor: { value: this.currentColors.skyTop.clone() },
       uMidColor: { value: this.currentColors.skyMid.clone() },
       uHorizonColor: { value: this.currentColors.skyHorizon.clone() },
+      uSunColor: { value: this.currentColors.sunColor.clone() },
       uStarIntensity: { value: b.starIntensity },
       uLightning: { value: 0 },
       uTime: { value: 0 },
@@ -93,19 +108,19 @@ export class ScenicEnvironment3D {
       depthWrite: false,
       fog: false,
     });
-    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(190, 28, 20), skyMat);
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(195, 28, 20), skyMat);
     this.group.add(this.skyDome);
 
-    // 2. Astro Celestial Multicapa (Sol / Luna con triple halo)
+    // 2. Astro Celestial Multicapa (Sol / Luna + halo aditivo suave)
     this.celestialGroup = new THREE.Group();
-    this.celestialGroup.position.set(11, 11.5, -56);
+    this.celestialGroup.position.set(11, 11.2, -56);
     this.sunMat = new THREE.MeshBasicMaterial({ color: b.sunColor, fog: false });
-    this.celestialGroup.add(new THREE.Mesh(new THREE.SphereGeometry(7.2, 28, 28), this.sunMat));
+    this.celestialGroup.add(new THREE.Mesh(new THREE.SphereGeometry(7.0, 28, 28), this.sunMat));
 
     this.haloMats = [];
     [
-      [7.3, 10.6, 0.36],
-      [10.7, 15.2, 0.16],
+      [7.15, 10.4, 0.34],
+      [10.5, 15.0, 0.14],
     ].forEach(([rIn, rOut, op]) => {
       const m = new THREE.MeshBasicMaterial({
         color: b.sunColor,
@@ -117,7 +132,24 @@ export class ScenicEnvironment3D {
       this.haloMats.push(m);
       this.celestialGroup.add(new THREE.Mesh(new THREE.RingGeometry(rIn, rOut, 40), m));
     });
+    if (this.glowTex) {
+      this.sunGlowMat = new THREE.SpriteMaterial({
+        map: this.glowTex,
+        color: b.sunColor,
+        transparent: true,
+        opacity: 0.48,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      });
+      const sunSprite = new THREE.Sprite(this.sunGlowMat);
+      sunSprite.scale.set(34, 34, 1);
+      this.celestialGroup.add(sunSprite);
+    }
     this.group.add(this.celestialGroup);
+
+    // Rayo 3D ramificado para tormentas en Pico del Dragón
+    this._buildLightningBolt();
 
     // 3. Cordillera Lejana + Monte Fuji continuo sin costuras
     this.mountainsFar = new THREE.Group();
@@ -127,14 +159,23 @@ export class ScenicEnvironment3D {
     this._buildFarRange();
     this.group.add(this.mountainsFar);
 
-    // 4. Cordillera Media con Pagodas, Torii lejanos y Pinos Matsu
+    // 4. Cordillera Media con Mesetas Reales (nada flota en las laderas)
     this.mountainsMid = new THREE.Group();
-    this.mountainsMid.position.set(0, -6.2, -26);
+    this.mountainsMid.position.set(0, -6.5, -27);
     this.midMat = new THREE.MeshStandardMaterial({ color: b.mountainMid, roughness: 0.84, flatShading: true });
     this._buildMidRange();
     this.group.add(this.mountainsMid);
 
-    // 5. Mar de Nubes Ondulante en el Abismo (Unkai)
+    // 5. Escenografía cercana exclusiva para cada uno de los 5 Biomas
+    this.biomeStageGroup = new THREE.Group();
+    this.biomeStageGroup.position.set(0, -4.6, -13.5);
+    this.biomeLayers = {};
+    this.swayingBamboos = [];
+    this.biomeFlameSprites = [];
+    this._buildBiomeSpecificStages();
+    this.group.add(this.biomeStageGroup);
+
+    // 6. Mar de Nubes Ondulante en el Abismo (Unkai en dos tonos de profundidad)
     this.abyssGroup = new THREE.Group();
     this.abyssGroup.position.set(0, -8.6, -10);
     this.abyssMat = new THREE.MeshStandardMaterial({
@@ -144,37 +185,45 @@ export class ScenicEnvironment3D {
       opacity: 0.9,
       flatShading: true,
     });
+    this.abyssDeepMat = new THREE.MeshStandardMaterial({
+      color: b.mountainMid,
+      roughness: 0.95,
+      transparent: true,
+      opacity: 0.65,
+      flatShading: true,
+    });
     this.abyssPuffs = [];
-    for (let i = 0; i < 34; i++) {
-      const r = 3.8 + (i % 4) * 1.1;
-      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), this.abyssMat);
-      const baseY = ((i % 3) - 1) * 0.65;
-      puff.position.set((i - 17) * 3.5, baseY, ((i * 7) % 13) - 6);
-      puff.scale.set(1.65, 0.42, 1.25);
+    for (let i = 0; i < 36; i++) {
+      const r = 3.6 + (i % 4) * 1.15;
+      const mat = i % 3 === 0 ? this.abyssDeepMat : this.abyssMat;
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), mat);
+      const baseY = ((i % 3) - 1) * 0.68 - (i % 3 === 0 ? 0.45 : 0);
+      puff.position.set((i - 18) * 3.4, baseY, ((i * 7) % 15) - 7);
+      puff.scale.set(1.68, 0.42, 1.25);
       this.abyssGroup.add(puff);
       this.abyssPuffs.push({ mesh: puff, baseY, phase: i * 0.55 });
     }
     this.group.add(this.abyssGroup);
 
-    // 6. Nubes altas Kumo
+    // 7. Nubes altas Kumo
     this.cloudsGroup = new THREE.Group();
     this.clouds = [];
     const cloudMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.58,
       roughness: 0.9,
       flatShading: true,
     });
     [-32, -10, 12, 35, 58].forEach((cx, idx) => {
       const cl = new THREE.Group();
       for (let p = 0; p < 5; p++) {
-        const s = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4 + (p % 2) * 0.6, 1), cloudMat);
-        s.position.set((p - 2) * 1.6, Math.sin(p * 1.3) * 0.35, 0);
-        s.scale.set(1.55, 0.55, 0.9);
+        const s = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35 + (p % 2) * 0.55, 1), cloudMat);
+        s.position.set((p - 2) * 1.55, Math.sin(p * 1.3) * 0.32, 0);
+        s.scale.set(1.55, 0.52, 0.9);
         cl.add(s);
       }
-      cl.position.set(cx, 13 + (idx % 3) * 2.1, -38);
+      cl.position.set(cx, 12.6 + (idx % 3) * 1.9, -38);
       this.clouds.push(cl);
       this.cloudsGroup.add(cl);
     });
@@ -183,33 +232,52 @@ export class ScenicEnvironment3D {
     scene.add(this.group);
   }
 
+  _buildLightningBolt() {
+    const THREE = this.THREE;
+    const pts = [
+      new THREE.Vector3(0, 26, -34),
+      new THREE.Vector3(-1.4, 21, -34),
+      new THREE.Vector3(0.9, 16.5, -34),
+      new THREE.Vector3(-1.8, 11, -34),
+      new THREE.Vector3(0.4, 5.5, -34),
+      new THREE.Vector3(-0.9, -1, -34),
+    ];
+    const geom = new THREE.BufferGeometry().setFromPoints(pts);
+    this.boltMat = new THREE.LineBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0,
+    });
+    this.lightningBolt = new THREE.Line(geom, this.boltMat);
+    this.group.add(this.lightningBolt);
+  }
+
   _buildFarRange() {
     const THREE = this.THREE;
-    // Monte Fuji monumental esculpido con LatheGeometry (curva volcánica suave)
     const fuji = new THREE.Group();
-    fuji.position.set(9, -1, -6);
-    const fujiBody = new THREE.Mesh(createFujiGeometry(THREE, 23, 3.1, 20.5, 28), this.farMat);
+    fuji.position.set(10, -1.2, -6);
+    const fujiBody = new THREE.Mesh(createFujiGeometry(THREE, 23, 3.1, 20.2, 28), this.farMat);
     fuji.add(fujiBody);
 
-    const fujiCap = new THREE.Mesh(createFujiGeometry(THREE, 7.6, 3.05, 6.4, 24), this.snowMat);
-    fujiCap.position.y = 14.3;
+    const fujiCap = new THREE.Mesh(createFujiGeometry(THREE, 7.5, 3.05, 6.3, 24), this.snowMat);
+    fujiCap.position.y = 14.0;
     fuji.add(fujiCap);
     this.mountainsFar.add(fuji);
 
     const peaks = [
-      [-44, 15, 17, 1],
-      [-26, 13, 15.5, 2],
-      [-11, 11, 13.5, 3],
-      [29, 14, 16.5, 4],
-      [46, 16, 18, 5],
-      [65, 13, 15, 6],
+      [-44, 15, 16.5, 1],
+      [-26, 13, 15.0, 2],
+      [-11, 11, 13.2, 3],
+      [29, 14, 16.0, 4],
+      [46, 16, 17.5, 5],
+      [65, 13, 14.8, 6],
     ];
     peaks.forEach(([x, r, h, seed], idx) => {
-      const m = new THREE.Mesh(createJaggedMountainGeometry(THREE, r, h, 9, seed), this.farMat);
+      const m = new THREE.Mesh(createJaggedMountainGeometry(THREE, r, h, 10, seed, 0), this.farMat);
       m.position.set(x, h * 0.5, (idx % 2) * -5);
       this.mountainsFar.add(m);
 
-      const cap = new THREE.Mesh(createJaggedMountainGeometry(THREE, r * 0.42, h * 0.36, 9, seed), this.snowMat);
+      const cap = new THREE.Mesh(createJaggedMountainGeometry(THREE, r * 0.42, h * 0.35, 10, seed, 0), this.snowMat);
       cap.position.set(x, h * 0.83, (idx % 2) * -5);
       this.mountainsFar.add(cap);
     });
@@ -217,50 +285,237 @@ export class ScenicEnvironment3D {
 
   _buildMidRange() {
     const THREE = this.THREE;
+    // Montañas medias con meseta superior plana (plateauRatio = 0.28) para asentar templos y pinos sin flotar
     [-34, -15, 4, 22, 42, 60].forEach((x, idx) => {
-      const r = 9.5 + (idx % 2) * 2.4;
-      const h = 8.5 + (idx % 3) * 2.2;
-      const hill = new THREE.Mesh(createJaggedMountainGeometry(THREE, r, h, 8, idx + 10), this.midMat);
-      hill.position.set(x, h * 0.5 - 1.5, 0);
+      const r = 9.2 + (idx % 2) * 2.2;
+      const h = 7.4 + (idx % 3) * 1.65;
+      const plateauR = 0.3;
+      const hill = new THREE.Mesh(
+        createJaggedMountainGeometry(THREE, r, h, 10, idx + 10, plateauR),
+        this.midMat
+      );
+      const hillCenterY = h * 0.5 - 1.6;
+      const summitY = hillCenterY + h * 0.5 - 0.06;
+      hill.position.set(x, hillCenterY, 0);
       this.mountainsMid.add(hill);
 
       if (idx % 2 === 0) {
         const pagoda = this._createPagoda();
-        pagoda.position.set(x + 0.6, h - 2.3, 0.5);
+        pagoda.scale.setScalar(0.84);
+        pagoda.position.set(x - 0.35, summitY, 0);
         this.mountainsMid.add(pagoda);
       } else {
-        const torii = this._createToriiGate(1.3);
-        torii.position.set(x - 0.5, h - 2.2, 0.8);
+        const torii = this._createToriiGate(1.18);
+        torii.position.set(x + 0.2, summitY, 0.15);
         this.mountainsMid.add(torii);
       }
 
       const pine = this._createPine();
-      pine.position.set(x - 2.8, h * 0.52, 1.2);
+      pine.position.set(x + (idx % 2 === 0 ? 1.45 : -1.45), summitY, 0.35);
       this.mountainsMid.add(pine);
     });
+  }
+
+  /**
+   * Construye 5 escenografías temáticas distintas para que cada bioma tenga identidad visual propia.
+   */
+  _buildBiomeSpecificStages() {
+    const THREE = this.THREE;
+
+    // 1. VALLE SAKURA: Cerezos en flor monumentales y puente rojo arqueado Taiko-bashi
+    const sakuraLayer = new THREE.Group();
+    const cherryTrunkMat = new THREE.MeshStandardMaterial({ color: 0x4a2c2a, roughness: 0.88 });
+    const petalCrownMat = new THREE.MeshStandardMaterial({ color: 0xffadc6, roughness: 0.72, flatShading: true });
+    const redLacquerMat = new THREE.MeshStandardMaterial({ color: 0xc1121f, roughness: 0.42 });
+
+    [-28, -9, 11, 30, 49].forEach((bx, idx) => {
+      const tree = new THREE.Group();
+      tree.position.set(bx, -1.2, (idx % 2) * -2.2);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.42, 4.4, 7), cherryTrunkMat);
+      trunk.position.y = 2.1;
+      trunk.rotation.z = idx % 2 === 0 ? -0.14 : 0.14;
+      tree.add(trunk);
+
+      [
+        [0, 4.5, 0, 1.85],
+        [-1.3, 4.0, 0.4, 1.35],
+        [1.25, 4.1, -0.3, 1.4],
+      ].forEach(([cx, cy, cz, cr]) => {
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(cr, 1), petalCrownMat);
+        crown.position.set(cx, cy, cz);
+        crown.scale.set(1.35, 0.76, 1.1);
+        tree.add(crown);
+      });
+      sakuraLayer.add(tree);
+
+      if (idx % 2 === 1) {
+        // Puente tradicional japonés arqueado asentado entre la bruma
+        const bridge = new THREE.Mesh(
+          new THREE.TorusGeometry(4.2, 0.2, 8, 22, Math.PI * 0.72),
+          redLacquerMat
+        );
+        bridge.rotation.z = Math.PI * 0.14;
+        bridge.position.set(bx + 9.5, -3.1, -2.5);
+        sakuraLayer.add(bridge);
+      }
+    });
+    this.biomeLayers.sakura = sakuraLayer;
+    this.biomeStageGroup.add(sakuraLayer);
+
+    // 2. BOSQUE DE BAMBÚ: Cañas gigantes segmentadas con nudos y follaje que se mecen al viento
+    const bambooLayer = new THREE.Group();
+    bambooLayer.visible = false;
+    const stalkMat = new THREE.MeshStandardMaterial({ color: 0x40916c, roughness: 0.42 });
+    const nodeRingMat = new THREE.MeshStandardMaterial({ color: 0x74c69d, roughness: 0.5 });
+    const bambooLeafMat = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.7, flatShading: true });
+
+    for (let i = 0; i < 24; i++) {
+      const stalkGroup = new THREE.Group();
+      const bx = -38 + i * 3.6 + (i % 2) * 0.7;
+      const bz = (i % 3) * -1.8 + 1.2;
+      stalkGroup.position.set(bx, -3.5, bz);
+
+      const h = 11 + (i % 4) * 2.2;
+      const r = 0.16 + (i % 3) * 0.04;
+      const cane = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.82, r, h, 8), stalkMat);
+      cane.position.y = h * 0.5;
+      stalkGroup.add(cane);
+
+      // Nudos característicos de la caña de bambú
+      for (let n = 1; n < 6; n++) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.98, 0.028, 6, 12), nodeRingMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = n * (h / 6);
+        stalkGroup.add(ring);
+
+        if (n >= 3) {
+          const sprig = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.35, 5), bambooLeafMat);
+          sprig.position.set(n % 2 === 0 ? 0.55 : -0.55, n * (h / 6) + 0.2, 0);
+          sprig.rotation.z = n % 2 === 0 ? -1.1 : 1.1;
+          sprig.scale.set(0.5, 1, 0.25);
+          stalkGroup.add(sprig);
+        }
+      }
+
+      const baseTilt = ((i % 5) - 2) * 0.035;
+      stalkGroup.rotation.z = baseTilt;
+      bambooLayer.add(stalkGroup);
+      this.swayingBamboos.push({ group: stalkGroup, baseTilt, phase: i * 0.7 });
+    }
+    this.biomeLayers.bamboo = bambooLayer;
+    this.biomeStageGroup.add(bambooLayer);
+
+    // 3. NOCHE SHINOBI: Siluetas de tejados de castillo feudal y ventanas Shōji iluminadas
+    const nightLayer = new THREE.Group();
+    nightLayer.visible = false;
+    const castleWallMat = new THREE.MeshStandardMaterial({ color: 0x0d1b2a, roughness: 0.8 });
+    const castleRoofMat = new THREE.MeshStandardMaterial({ color: 0x1b263b, roughness: 0.45 });
+    const shojiGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+
+    [-32, -14, 4, 22, 40, 58].forEach((rx, idx) => {
+      const keep = new THREE.Group();
+      keep.position.set(rx, -2.2, (idx % 2) * -2.0);
+      const stories = 2 + (idx % 2);
+      for (let s = 0; s < stories; s++) {
+        const w = 4.2 - s * 0.85;
+        const y = s * 1.9;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, 1.65, w * 0.7), castleWallMat);
+        body.position.y = y + 0.82;
+        keep.add(body);
+
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(w * 0.86, 0.82, 4), castleRoofMat);
+        roof.position.y = y + 1.92;
+        roof.rotation.y = Math.PI / 4;
+        keep.add(roof);
+
+        // Ventanas de papel iluminadas en la noche
+        [-0.3, 0.3].forEach((wx) => {
+          const win = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.08), shojiGlowMat);
+          win.position.set(wx * w, y + 0.85, w * 0.36);
+          keep.add(win);
+        });
+      }
+      nightLayer.add(keep);
+    });
+    this.biomeLayers.night = nightLayer;
+    this.biomeStageGroup.add(nightLayer);
+
+    // 4. SANTUARIO TORII: Corredor sagrado Senbon Torii bermellón con coronas de nieve
+    const toriiLayer = new THREE.Group();
+    toriiLayer.visible = false;
+    const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+
+    for (let i = 0; i < 14; i++) {
+      const gate = this._createToriiGate(1.75);
+      gate.position.set(-36 + i * 6.4, -1.3 + Math.sin(i * 0.6) * 0.35, -0.5);
+      const snowTop = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.09, 0.28), snowCapMat);
+      snowTop.position.y = 2.32;
+      gate.add(snowTop);
+      toriiLayer.add(gate);
+    }
+    this.biomeLayers.torii = toriiLayer;
+    this.biomeStageGroup.add(toriiLayer);
+
+    // 5. PICO DEL DRAGÓN: Pilares imperiales de obsidiana con braseros ardiendo y arcos dracónicos
+    const dragonLayer = new THREE.Group();
+    dragonLayer.visible = false;
+    const obsidianMat = new THREE.MeshStandardMaterial({ color: 0x1a0b2e, roughness: 0.35, metalness: 0.45 });
+    const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0x4cc9f0 });
+
+    [-30, -12, 6, 24, 42, 60].forEach((dx, idx) => {
+      const obelisk = new THREE.Group();
+      obelisk.position.set(dx, -2.5, -1.2);
+
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.68, 6.2, 6), obsidianMat);
+      col.position.y = 3.1;
+      obelisk.add(col);
+
+      const brazier = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), flameCoreMat);
+      brazier.position.y = 6.6;
+      obelisk.add(brazier);
+
+      if (this.glowTex) {
+        const spMat = new THREE.SpriteMaterial({
+          map: this.glowTex,
+          color: idx % 2 === 0 ? 0x4cc9f0 : 0xf72585,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const sp = new THREE.Sprite(spMat);
+        sp.scale.set(2.8, 2.8, 1);
+        sp.position.y = 6.65;
+        obelisk.add(sp);
+        this.biomeFlameSprites.push({ sprite: sp, brazier, phase: idx * 1.1 });
+      }
+      dragonLayer.add(obelisk);
+    });
+    this.biomeLayers.dragon = dragonLayer;
+    this.biomeStageGroup.add(dragonLayer);
   }
 
   _createToriiGate(scale = 1) {
     const THREE = this.THREE;
     const g = new THREE.Group();
     g.scale.setScalar(scale);
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xc1121f, roughness: 0.45 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1c24, roughness: 0.5 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xc1121f, roughness: 0.42 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1c24, roughness: 0.48 });
 
     [-0.75, 0.75].forEach((px) => {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.2, 8), redMat);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.115, 2.2, 8), redMat);
       post.position.set(px, 1.1, 0);
       g.add(post);
     });
-    const kasagi = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.16, 0.24), darkMat);
+    const kasagi = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.16, 0.24), darkMat);
     kasagi.position.y = 2.22;
     g.add(kasagi);
 
-    const shimaki = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.14, 0.18), redMat);
+    const shimaki = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.14, 0.18), redMat);
     shimaki.position.y = 2.08;
     g.add(shimaki);
 
-    const nuki = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.11, 0.12), redMat);
+    const nuki = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.11, 0.12), redMat);
     nuki.position.y = 1.65;
     g.add(nuki);
     return g;
@@ -270,28 +525,28 @@ export class ScenicEnvironment3D {
     const THREE = this.THREE;
     const g = new THREE.Group();
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d2323, roughness: 0.55 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x1c2430, roughness: 0.38 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x1c2430, roughness: 0.36 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.8 });
     const windowMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
 
     for (let i = 0; i < 4; i++) {
-      const y = i * 1.25;
-      const s = 2.0 - i * 0.32;
-      const room = new THREE.Mesh(new THREE.BoxGeometry(s * 0.68, 0.78, s * 0.68), woodMat);
-      room.position.y = y + 0.39;
+      const y = i * 1.2;
+      const s = 1.95 - i * 0.3;
+      const room = new THREE.Mesh(new THREE.BoxGeometry(s * 0.68, 0.75, s * 0.68), woodMat);
+      room.position.y = y + 0.38;
       g.add(room);
 
       const win = new THREE.Mesh(new THREE.BoxGeometry(s * 0.26, 0.26, s * 0.71), windowMat);
       win.position.y = y + 0.4;
       g.add(win);
 
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(s * 1.28, 0.56, 4), roofMat);
-      roof.position.y = y + 0.96;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(s * 1.24, 0.54, 4), roofMat);
+      roof.position.y = y + 0.92;
       roof.rotation.y = Math.PI / 4;
       g.add(roof);
     }
-    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.09, 1.3, 6), goldMat);
-    spire.position.y = 5.4;
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.09, 1.2, 6), goldMat);
+    spire.position.y = 5.2;
     g.add(spire);
     return g;
   }
@@ -301,30 +556,38 @@ export class ScenicEnvironment3D {
     const g = new THREE.Group();
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3222, roughness: 0.9 });
     const leafMat = new THREE.MeshStandardMaterial({ color: 0x1d4e3e, roughness: 0.78, flatShading: true });
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.2, 2.0, 6), trunkMat);
-    trunk.position.y = 1.0;
-    trunk.rotation.z = 0.16;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.2, 1.85, 6), trunkMat);
+    trunk.position.y = 0.9;
+    trunk.rotation.z = 0.14;
     g.add(trunk);
 
     for (let i = 0; i < 3; i++) {
-      const pad = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75 - i * 0.14, 0), leafMat);
-      pad.position.set(i * 0.18 - 0.1, 1.35 + i * 0.52, 0);
-      pad.scale.set(1.35, 0.45, 1.1);
+      const pad = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72 - i * 0.13, 0), leafMat);
+      pad.position.set(i * 0.16 - 0.08, 1.28 + i * 0.48, 0);
+      pad.scale.set(1.35, 0.44, 1.1);
       g.add(pad);
     }
     return g;
   }
 
   setBiome(biome) {
+    if (!biome) return;
     this.targetBiome = biome;
+    this.activeBiomeId = biome.id;
+    Object.keys(this.biomeLayers).forEach((key) => {
+      this.biomeLayers[key].visible = key === biome.id;
+    });
   }
 
+  /**
+   * Actualiza atmósfera, paralaje, escenografía por bioma y devuelve `{ thunderTriggered }`
+   */
   update(dt, cameraX, lights) {
     const THREE = this.THREE;
     this.time += dt;
     this.skyUniforms.uTime.value = this.time;
+    let thunderTriggered = false;
 
-    // 1. Interpolación cinematográfica suave de colores del bioma
     const lerpRate = Math.min(1, dt * 1.9);
     const b = this.targetBiome;
     this.currentColors.skyTop.lerp(new THREE.Color(b.skyTop), lerpRate);
@@ -339,23 +602,29 @@ export class ScenicEnvironment3D {
     this.skyUniforms.uTopColor.value.copy(this.currentColors.skyTop);
     this.skyUniforms.uMidColor.value.copy(this.currentColors.skyMid);
     this.skyUniforms.uHorizonColor.value.copy(this.currentColors.skyHorizon);
+    this.skyUniforms.uSunColor.value.copy(this.currentColors.sunColor);
 
     this.starIntensity = THREE.MathUtils.lerp(this.starIntensity, b.starIntensity, lerpRate);
     this.skyUniforms.uStarIntensity.value = this.starIntensity;
 
     this.sunMat.color.copy(this.currentColors.sunColor);
     this.haloMats.forEach((m) => m.color.copy(this.currentColors.sunColor));
+    if (this.sunGlowMat) this.sunGlowMat.color.copy(this.currentColors.sunColor);
     this.farMat.color.copy(this.currentColors.mountainFar);
     this.snowMat.color.copy(this.currentColors.mountainSnow);
     this.midMat.color.copy(this.currentColors.mountainMid);
     this.abyssMat.color.copy(this.currentColors.groundCloud);
+    this.abyssDeepMat.color.copy(this.currentColors.mountainMid);
 
-    // Relámpagos dinámicos en bioma de tormenta
-    if (b.stormChance > 0 && Math.random() < b.stormChance * dt) {
-      this.lightningFlash = 0.85;
+    // Relámpagos dinámicos + rayo 3D visible + disparo de trueno en audio
+    if (b.stormChance > 0 && this.lightningFlash <= 0.08 && Math.random() < b.stormChance * dt) {
+      this.lightningFlash = 0.92;
+      this.lightningBolt.position.x = cameraX + (Math.random() - 0.35) * 28;
+      thunderTriggered = true;
     }
-    this.lightningFlash = Math.max(0, this.lightningFlash - dt * 3.8);
+    this.lightningFlash = Math.max(0, this.lightningFlash - dt * 3.6);
     this.skyUniforms.uLightning.value = this.lightningFlash;
+    this.boltMat.opacity = this.lightningFlash > 0.2 ? this.lightningFlash : 0;
 
     if (lights) {
       lights.fog.color.lerp(new THREE.Color(b.fog), lerpRate);
@@ -364,32 +633,58 @@ export class ScenicEnvironment3D {
       lights.hemi.groundColor.lerp(new THREE.Color(b.ambientGround), lerpRate);
       lights.dir.color.lerp(new THREE.Color(b.light), lerpRate);
       lights.rim.color.lerp(new THREE.Color(b.rimLight), lerpRate);
-      lights.dir.intensity = 1.9 + this.lightningFlash * 1.4;
+      lights.dir.intensity = 1.9 + this.lightningFlash * 1.45;
     }
 
-    // 2. Paralaje multicapa y ondulación viva del mar de nubes
+    // Paralaje multicapa continuo (con wrap modular para que la escenografía nunca se agote en partidas largas)
     this.skyDome.position.x = cameraX;
     this.celestialGroup.position.x = cameraX * 0.94 + 11;
-    this.mountainsFar.position.x = cameraX * 0.84;
-    this.mountainsMid.position.x = cameraX * 0.66;
-    this.abyssGroup.position.x = cameraX * 0.9;
+
+    const wrapSpan = 96;
+    const farParallax = cameraX * 0.84;
+    this.mountainsFar.position.x = farParallax + Math.round((cameraX - farParallax) / wrapSpan) * wrapSpan;
+
+    const midParallax = cameraX * 0.68;
+    this.mountainsMid.position.x = midParallax + Math.round((cameraX - midParallax) / wrapSpan) * wrapSpan;
+
+    const stageParallax = cameraX * 0.48;
+    this.biomeStageGroup.position.x = stageParallax + Math.round((cameraX - stageParallax) / 84) * 84;
+
+    this.abyssGroup.position.x = cameraX;
+
+    // Movimiento orgánico del bosque de bambú y llamas dracónicas
+    if (this.activeBiomeId === 'bamboo') {
+      for (let i = 0; i < this.swayingBamboos.length; i++) {
+        const sb = this.swayingBamboos[i];
+        sb.group.rotation.z = sb.baseTilt + Math.sin(this.time * 1.75 + sb.phase) * 0.048;
+      }
+    } else if (this.activeBiomeId === 'dragon') {
+      for (let i = 0; i < this.biomeFlameSprites.length; i++) {
+        const fl = this.biomeFlameSprites[i];
+        fl.brazier.rotation.y += dt * 3.2;
+        const s = 2.5 + Math.sin(this.time * 7 + fl.phase) * 0.45;
+        fl.sprite.scale.set(s, s, 1);
+      }
+    }
 
     for (let i = 0; i < this.abyssPuffs.length; i++) {
       const p = this.abyssPuffs[i];
-      p.mesh.position.y = p.baseY + Math.sin(this.time * 0.9 + p.phase) * 0.28;
+      p.mesh.position.y = p.baseY + Math.sin(this.time * 0.95 + p.phase) * 0.3;
     }
 
     for (let i = 0; i < this.clouds.length; i++) {
       const cl = this.clouds[i];
-      cl.position.x += dt * 0.85;
+      cl.position.x += dt * 0.88;
       if (cl.position.x > cameraX + 55) cl.position.x = cameraX - 48;
     }
+
+    return { thunderTriggered };
   }
 }
 
 /**
- * Plataforma de Templo conectada íntegramente desde y=0 hasta el abismo (sin hueco flotante)
- * y con soporte para oscilación horizontal (pilares móviles) y pilares de precisión.
+ * Plataforma de Templo v3.0 con texturas procedurales (cedro, tejas Kawara y muros de templo/Ishigaki)
+ * + faroles Tōrō con halo cálido real y detalles temáticos del bioma activo.
  */
 export class Platform3D {
   constructor(THREE, scene, x, width, biome, options = {}) {
@@ -404,19 +699,25 @@ export class Platform3D {
     this.moveSpeed = options.moveSpeed || 1.85;
     this.movePhase = options.movePhase || Math.random() * Math.PI * 2;
     this.locked = false;
+    this.lanternSprites = [];
+    this.lanternTimer = Math.random() * 10;
 
-    // El grupo se posiciona en el centro X de la plataforma para moverla con precisión
     this.group = new THREE.Group();
     this.group.position.set(x + width * 0.5, 0, 0);
 
     const depth = PHYSICS.PILLAR_DEPTH;
     const height = PHYSICS.PILLAR_HEIGHT;
 
-    // 1. Tarima superior de cedro pulido (y: 0 -> -0.32)
+    const cedarTex = createCedarWoodTexture(THREE);
+    const kawaraTex = createKawaraTileTexture(THREE);
+    const wallTex = createTempleWallTexture(THREE, biome.wallStyle || 'timber');
+
+    // 1. Tarima superior de tablones de cedro japonés con veta
     const deckMat = new THREE.MeshStandardMaterial({
-      color: this.isPrecision ? 0x2b2118 : biome.pillarWood,
-      roughness: 0.46,
-      metalness: 0.14,
+      color: this.isPrecision ? 0x3b2f26 : biome.pillarWood,
+      map: cedarTex,
+      roughness: 0.48,
+      metalness: 0.12,
     });
     const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.32, depth), deckMat);
     deck.position.y = -0.16;
@@ -424,44 +725,56 @@ export class Platform3D {
     deck.castShadow = true;
     this.group.add(deck);
 
-    // 2. Alero Kawara unido directamente debajo (y: -0.32 -> -0.62)
+    // Cornisa fina de nieve en Santuario Torii
+    if (biome.id === 'torii') {
+      const snowTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(width + 0.08, 0.05, 0.38),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 })
+      );
+      snowTrim.position.set(0, 0.015, -depth * 0.5 + 0.2);
+      this.group.add(snowTrim);
+    }
+
+    // 2. Alero de tejas acanaladas Kawara
     const tileMat = new THREE.MeshStandardMaterial({
       color: biome.pillarTile,
-      roughness: 0.34,
-      metalness: 0.28,
+      map: kawaraTex,
+      roughness: 0.36,
+      metalness: 0.26,
     });
-    const eave = new THREE.Mesh(new THREE.BoxGeometry(width + 0.34, 0.3, depth + 0.34), tileMat);
+    const eave = new THREE.Mesh(new THREE.BoxGeometry(width + 0.36, 0.3, depth + 0.36), tileMat);
     eave.position.y = -0.47;
     eave.receiveShadow = true;
     this.group.add(eave);
 
-    // 3. Cuello arquitectónico / Ménsulas Kumimono (y: -0.62 -> -1.05) — elimina cualquier hueco
-    const collarMat = new THREE.MeshStandardMaterial({ color: 0x1e222d, roughness: 0.6 });
-    const collar = new THREE.Mesh(new THREE.BoxGeometry(width - 0.08, 0.46, depth - 0.08), collarMat);
+    // 3. Cuello Kumimono con ménsulas japonesas
+    const collarMat = new THREE.MeshStandardMaterial({ color: 0x1a1e29, roughness: 0.58 });
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(width - 0.06, 0.46, depth - 0.06), collarMat);
     collar.position.y = -0.84;
     this.group.add(collar);
 
-    // 4. Fuste principal del pilar conectado al cuello hasta el fondo del abismo (y: -1.05 -> -21.05)
+    // 4. Fuste arquitectónico texturizado (mampostería Ishigaki o paneles de templo japonés)
     const bodyMat = new THREE.MeshStandardMaterial({
-      color: this.isMoving ? 0x0f4c5c : biome.pillarBody,
-      roughness: 0.65,
-      metalness: 0.18,
+      color: this.isMoving ? 0x126782 : biome.pillarBody,
+      map: wallTex,
+      roughness: 0.64,
+      metalness: 0.16,
     });
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(width - 0.22, height, depth - 0.24), bodyMat);
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(width - 0.2, height, depth - 0.22), bodyMat);
     shaft.position.y = -1.05 - height * 0.5;
     shaft.receiveShadow = true;
     shaft.castShadow = true;
     this.group.add(shaft);
 
-    // Vigas esquineras oscuras y faja Shimenawa
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.2 });
+    // Vigas esquineras + cuerda Shimenawa sagrada
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.86, roughness: 0.18 });
     [
-      [-width * 0.5 - 0.13, -depth * 0.5 - 0.13],
-      [width * 0.5 + 0.13, -depth * 0.5 - 0.13],
-      [-width * 0.5 - 0.13, depth * 0.5 + 0.13],
-      [width * 0.5 + 0.13, depth * 0.5 + 0.13],
+      [-width * 0.5 - 0.14, -depth * 0.5 - 0.14],
+      [width * 0.5 + 0.14, -depth * 0.5 - 0.14],
+      [-width * 0.5 - 0.14, depth * 0.5 + 0.14],
+      [width * 0.5 + 0.14, depth * 0.5 + 0.14],
     ].forEach(([cx, cz]) => {
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.26, 4), goldMat);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.27, 4), goldMat);
       tip.position.set(cx, -0.38, cz);
       tip.rotation.z = cx < 0 ? 0.35 : -0.35;
       this.group.add(tip);
@@ -475,17 +788,29 @@ export class Platform3D {
     rope.position.set(0, -0.82, depth * 0.5 - 0.01);
     this.group.add(rope);
 
-    // Si es pilar móvil, rieles rúnicos luminosos en cian
+    // Shide de papel blanco colgando de la cuerda Shimenawa
+    if (width >= 1.9) {
+      [-0.26, 0, 0.26].forEach((sx) => {
+        const shide = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 0.18, 0.02),
+          new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+        );
+        shide.position.set(sx * width, -0.94, depth * 0.5 + 0.02);
+        shide.rotation.z = 0.15;
+        this.group.add(shide);
+      });
+    }
+
     if (this.isMoving) {
       const runeMat = new THREE.MeshBasicMaterial({ color: 0x00f5d4 });
-      const runeStrip = new THREE.Mesh(new THREE.BoxGeometry(width * 0.86, 0.1, 0.08), runeMat);
-      runeStrip.position.set(0, -1.25, depth * 0.5 - 0.08);
+      const runeStrip = new THREE.Mesh(new THREE.BoxGeometry(width * 0.86, 0.11, 0.08), runeMat);
+      runeStrip.position.set(0, -1.25, depth * 0.5 - 0.07);
       this.group.add(runeStrip);
     }
 
-    // 5. Diana de Aterrizaje Perfecto (Emblema Mon)
+    // 5. Diana de Aterrizaje Perfecto (Emblema Mon multicapa)
     const emblem = new THREE.Group();
-    emblem.position.set(0, 0.012, 0);
+    emblem.position.set(0, 0.013, 0);
     const ringColor = this.isPrecision ? 0x00f5d4 : 0xfacc15;
     const outer = new THREE.Mesh(
       new THREE.RingGeometry(PHYSICS.PERFECT_RADIUS * 0.72, PHYSICS.PERFECT_RADIUS, 28),
@@ -495,7 +820,7 @@ export class Platform3D {
     emblem.add(outer);
 
     const core = new THREE.Mesh(
-      new THREE.CircleGeometry(PHYSICS.PERFECT_RADIUS * 0.62, 24),
+      new THREE.CircleGeometry(PHYSICS.PERFECT_RADIUS * 0.6, 24),
       new THREE.MeshBasicMaterial({
         color: this.isPrecision ? 0xf72585 : 0xe63946,
         side: THREE.DoubleSide,
@@ -506,8 +831,8 @@ export class Platform3D {
     this.emblem = emblem;
     this.group.add(emblem);
 
-    // 6. Decoración japonesa trasera (Farol Tōrō encendido o Cerezo Sakura / Torii)
-    if (width >= 2.2) {
+    // 6. Decoración japonesa trasera con halo real
+    if (width >= 2.05) {
       this._addDecoration(biome);
     }
 
@@ -517,51 +842,102 @@ export class Platform3D {
   _addDecoration(biome) {
     const THREE = this.THREE;
     const dec = new THREE.Group();
-    const offsetX = -this.width * 0.25;
+    const offsetX = -this.width * 0.26;
     const offsetZ = -1.55;
 
-    // Farol de piedra Tōrō con núcleo cálido emisivo
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6c757d, roughness: 0.85 });
+    // Farol de piedra Tōrō con núcleo encendido + halo Sprite aditivo
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x7c858e, roughness: 0.85 });
     const glowMat = new THREE.MeshBasicMaterial({ color: biome.lanternColor });
 
-    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.75, 6), stoneMat);
-    stand.position.set(offsetX, 0.37, offsetZ);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.22, 0.12, 6), stoneMat);
+    base.position.set(offsetX, 0.06, offsetZ);
+    dec.add(base);
+
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 0.72, 6), stoneMat);
+    stand.position.set(offsetX, 0.44, offsetZ);
     dec.add(stand);
 
     const lampBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.24), glowMat);
-    lampBox.position.set(offsetX, 0.86, offsetZ);
+    lampBox.position.set(offsetX, 0.92, offsetZ);
     dec.add(lampBox);
 
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 4), stoneMat);
-    cap.position.set(offsetX, 1.08, offsetZ);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.24, 4), stoneMat);
+    cap.position.set(offsetX, 1.15, offsetZ);
     cap.rotation.y = Math.PI / 4;
     dec.add(cap);
 
-    if (this.width >= 3.1 && biome.id === 'sakura') {
-      const treeX = this.width * 0.22;
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.15, 1.35, 6),
-        new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.9 })
-      );
-      trunk.position.set(treeX, 0.67, offsetZ);
-      trunk.rotation.z = -0.14;
-      dec.add(trunk);
+    const glowTex = createGlowSpriteTexture(THREE);
+    if (glowTex) {
+      const spMat = new THREE.SpriteMaterial({
+        map: glowTex,
+        color: biome.lanternColor,
+        transparent: true,
+        opacity: 0.75,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const halo = new THREE.Sprite(spMat);
+      halo.position.set(offsetX, 0.92, offsetZ);
+      halo.scale.set(1.45, 1.45, 1);
+      dec.add(halo);
+      this.lanternSprites.push(halo);
+    }
 
-      const blossomMat = new THREE.MeshStandardMaterial({
-        color: 0xffb3c6,
-        roughness: 0.75,
-        flatShading: true,
-      });
-      [
-        [0, 1.45, 0, 0.72],
-        [-0.38, 1.3, 0.15, 0.52],
-        [0.34, 1.28, -0.1, 0.48],
-      ].forEach(([bx, by, bz, br]) => {
-        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 1), blossomMat);
-        crown.position.set(treeX + bx, by, offsetZ + bz);
-        crown.scale.set(1.2, 0.82, 1.1);
-        dec.add(crown);
-      });
+    // Adorno secundario temático por bioma en plataformas amplias
+    if (this.width >= 2.85) {
+      const propX = this.width * 0.23;
+      if (biome.id === 'sakura') {
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08, 0.15, 1.35, 6),
+          new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.9 })
+        );
+        trunk.position.set(propX, 0.67, offsetZ);
+        trunk.rotation.z = -0.14;
+        dec.add(trunk);
+
+        const blossomMat = new THREE.MeshStandardMaterial({
+          color: 0xffb3c6,
+          roughness: 0.72,
+          flatShading: true,
+        });
+        [
+          [0, 1.45, 0, 0.7],
+          [-0.36, 1.3, 0.14, 0.5],
+          [0.34, 1.28, -0.1, 0.46],
+        ].forEach(([bx, by, bz, br]) => {
+          const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 1), blossomMat);
+          crown.position.set(propX + bx, by, offsetZ + bz);
+          crown.scale.set(1.2, 0.82, 1.1);
+          dec.add(crown);
+        });
+      } else if (biome.id === 'bamboo') {
+        const shootMat = new THREE.MeshStandardMaterial({ color: 0x52b788, roughness: 0.45 });
+        [-0.18, 0.08, 0.26].forEach(( dx, k) => {
+          const h = 1.4 + k * 0.42;
+          const cane = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, h, 7), shootMat);
+          cane.position.set(propX + dx, h * 0.5, offsetZ + (k - 1) * 0.12);
+          cane.rotation.z = (k - 1) * 0.06;
+          dec.add(cane);
+        });
+      } else if (biome.id === 'night' || biome.id === 'dragon') {
+        // Estandarte de guerra Shinobi (Nobori)
+        const pole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.03, 0.035, 1.9, 6),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b })
+        );
+        pole.position.set(propX, 0.95, offsetZ);
+        dec.add(pole);
+        const flag = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.95, 0.03),
+          new THREE.MeshStandardMaterial({
+            color: biome.id === 'dragon' ? 0x7209b7 : 0x00b4d8,
+            emissive: biome.lanternColor,
+            emissiveIntensity: 0.22,
+          })
+        );
+        flag.position.set(propX - 0.23, 1.32, offsetZ);
+        dec.add(flag);
+      }
     }
 
     this.group.add(dec);
@@ -581,6 +957,12 @@ export class Platform3D {
 
   update(dt, minAllowedX) {
     this.emblem.rotation.y += dt * 1.4;
+    this.lanternTimer += dt * 5.2;
+    for (let i = 0; i < this.lanternSprites.length; i++) {
+      const s = 1.38 + Math.sin(this.lanternTimer + i) * 0.12;
+      this.lanternSprites[i].scale.set(s, s, 1);
+    }
+
     if (this.isMoving && !this.locked) {
       this.movePhase += dt * this.moveSpeed;
       const candidateX = this.baseX + Math.sin(this.movePhase) * this.moveAmp;
@@ -594,6 +976,9 @@ export class Platform3D {
   }
 }
 
+/**
+ * Puente / Bastón Bō lacado con anillos dorados y vibración elástica al impactar.
+ */
 export class Stick3D {
   constructor(THREE, scene, startX) {
     this.THREE = THREE;
@@ -602,18 +987,19 @@ export class Stick3D {
     this.length = 0;
     this.rotation = 0;
     this.isFailed = false;
+    this.impactBounceTimer = 0;
 
     this.group = new THREE.Group();
     this.group.position.set(startX, 0, 0);
 
-    const rodGeom = new THREE.CylinderGeometry(0.085, 0.095, 1, 10);
+    const rodGeom = new THREE.CylinderGeometry(0.088, 0.1, 1, 10);
     rodGeom.translate(0, 0.5, 0);
     this.rodMat = new THREE.MeshStandardMaterial({
       color: 0x9e2a2b,
       emissive: 0xff6b6b,
-      emissiveIntensity: 0.08,
-      roughness: 0.35,
-      metalness: 0.22,
+      emissiveIntensity: 0.1,
+      roughness: 0.32,
+      metalness: 0.28,
     });
     this.stickMesh = new THREE.Mesh(rodGeom, this.rodMat);
     this.stickMesh.castShadow = true;
@@ -622,13 +1008,38 @@ export class Stick3D {
     const tipMat = new THREE.MeshStandardMaterial({
       color: 0xfbbf24,
       emissive: 0xf59e0b,
-      emissiveIntensity: 0.35,
-      metalness: 0.85,
-      roughness: 0.18,
+      emissiveIntensity: 0.42,
+      metalness: 0.88,
+      roughness: 0.16,
     });
-    this.tip = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.12, 10), tipMat);
-    this.tip.position.y = 0.06;
+    this.tip = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.14, 10), tipMat);
+    this.tip.position.y = 0.07;
     this.group.add(this.tip);
+
+    // Anillos intermedios estilo bastón Bō maestro
+    this.midRings = [];
+    for (let i = 0; i < 2; i++) {
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.108, 0.07, 10), tipMat);
+      ring.visible = false;
+      this.group.add(ring);
+      this.midRings.push(ring);
+    }
+
+    const glowTex = createGlowSpriteTexture(THREE);
+    if (glowTex) {
+      this.tipGlow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: glowTex,
+          color: 0xfacc15,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      this.tipGlow.scale.set(0.95, 0.95, 1);
+      this.tip.add(this.tipGlow);
+    }
 
     scene.add(this.group);
   }
@@ -642,18 +1053,39 @@ export class Stick3D {
     this.length += PHYSICS.STICK_GROW_SPEED * dt;
     this.stickMesh.scale.y = Math.max(0.01, this.length);
     this.tip.position.y = this.length;
-    this.rodMat.emissiveIntensity = furyActive ? 0.65 : Math.min(0.45, 0.08 + this.length * 0.04);
+    this.rodMat.emissiveIntensity = furyActive ? 0.72 : Math.min(0.5, 0.1 + this.length * 0.045);
+
+    this.midRings.forEach((ring, idx) => {
+      const ratio = (idx + 1) / 3;
+      ring.visible = this.length >= 1.8;
+      ring.position.y = this.length * ratio;
+    });
+
+    if (this.tipGlow) {
+      this.tipGlow.material.opacity = 0.65 + Math.sin(this.length * 4) * 0.25;
+    }
   }
 
   rotateDown(dt) {
-    this.rotation -= dt * 7.2;
+    if (this.tipGlow) this.tipGlow.material.opacity = 0;
+    this.rotation -= dt * 7.4;
     if (this.rotation <= -Math.PI / 2) {
       this.rotation = -Math.PI / 2;
       this.group.rotation.z = this.rotation;
+      this.impactBounceTimer = 0.28;
       return true;
     }
     this.group.rotation.z = this.rotation;
     return false;
+  }
+
+  updateElasticBounce(dt) {
+    if (this.impactBounceTimer > 0) {
+      this.impactBounceTimer -= dt;
+      const p = Math.max(0, this.impactBounceTimer / 0.28);
+      const wave = Math.sin((1 - p) * Math.PI * 3.5) * 0.045 * p;
+      this.group.rotation.z = -Math.PI / 2 + wave;
+    }
   }
 
   fallOver(dt) {
@@ -667,17 +1099,21 @@ export class Stick3D {
 }
 
 /**
- * Obstáculos y enemigos en el puente:
- * - 'oni_orb': Orbe Oni demoníaco con cuernos y anillo energético (se corta con Katana!)
- * - 'shuriken_trap': Shuriken de Sombra giratorio (se esquiva cambiando de carril arriba/abajo)
+ * Obstáculos y enemigos v3.0:
+ * - 'oni_orb': Orbe Oni demoníaco con anillo reactivo de proximidad (avisa ventana Issen!)
+ * - 'shuriken_trap': soporta modos 'static', 'patrol' (patrulla horizontal) y 'oscillate' (cambio de carril)
  */
 export class Obstacle3D {
-  constructor(THREE, scene, x, isUnder, kind = 'oni_orb') {
+  constructor(THREE, scene, x, isUnder, kind = 'oni_orb', options = {}) {
     this.THREE = THREE;
     this.scene = scene;
+    this.originX = x;
     this.x = x;
     this.isUnder = isUnder;
     this.kind = kind;
+    this.behavior = options.behavior || 'static'; // 'static' | 'patrol' | 'oscillate'
+    this.patrolMinX = options.minX || x - 0.9;
+    this.patrolMaxX = options.maxX || x + 0.9;
     this.resolved = false;
     this.dodgedCounted = false;
     this.baseY = isUnder ? -0.92 : 0.88;
@@ -690,40 +1126,43 @@ export class Obstacle3D {
       const coreMat = new THREE.MeshStandardMaterial({
         color: 0x7209b7,
         emissive: 0xf72585,
-        emissiveIntensity: 0.75,
-        roughness: 0.25,
+        emissiveIntensity: 0.78,
+        roughness: 0.24,
       });
-      const hornMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, metalness: 0.6, roughness: 0.25 });
+      const hornMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, metalness: 0.65, roughness: 0.22 });
       const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffe600 });
 
       this.core = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 1), coreMat);
       this.group.add(this.core);
 
       [-1, 1].forEach((s) => {
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.28, 6), hornMat);
-        horn.position.set(s * 0.22, 0.32, 0);
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.3, 6), hornMat);
+        horn.position.set(s * 0.22, 0.33, 0);
         horn.rotation.z = -s * 0.42;
         this.group.add(horn);
 
-        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.06), eyeMat);
+        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.048, 0.06), eyeMat);
         eye.position.set(-0.33, 0.05, s * 0.12);
         eye.rotation.y = Math.PI / 2;
         eye.rotation.z = s * 0.25;
         this.group.add(eye);
       });
 
-      this.orbitRing = new THREE.Mesh(
-        new THREE.TorusGeometry(0.5, 0.03, 8, 24),
-        new THREE.MeshBasicMaterial({ color: 0xff4d6d })
-      );
+      this.orbitRingMat = new THREE.MeshBasicMaterial({ color: 0xff4d6d });
+      this.orbitRing = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.032, 8, 24), this.orbitRingMat);
       this.group.add(this.orbitRing);
     } else {
+      const isDynamic = this.behavior !== 'static';
       const bladeMat = new THREE.MeshStandardMaterial({
-        color: 0xe2e8f0,
+        color: isDynamic ? 0xa5f3fc : 0xe2e8f0,
+        emissive: isDynamic ? 0x00b4d8 : 0x000000,
+        emissiveIntensity: isDynamic ? 0.35 : 0,
         metalness: 0.92,
-        roughness: 0.15,
+        roughness: 0.14,
       });
-      const hubMat = new THREE.MeshBasicMaterial({ color: 0xff2a54 });
+      const hubMat = new THREE.MeshBasicMaterial({
+        color: this.behavior === 'oscillate' ? 0xfacc15 : 0xff2a54,
+      });
 
       this.spinner = new THREE.Group();
       for (let i = 0; i < 6; i++) {
@@ -743,14 +1182,32 @@ export class Obstacle3D {
     scene.add(this.group);
   }
 
-  update(dt) {
-    this.phase += dt * 4.2;
+  update(dt, heroX = -999) {
+    this.phase += dt * 4.1;
     if (this.kind === 'oni_orb') {
       this.group.position.y = this.baseY + Math.sin(this.phase) * 0.12;
-      this.orbitRing.rotation.x += dt * 4.5;
-      this.orbitRing.rotation.y += dt * 3.2;
+      this.orbitRing.rotation.x += dt * 4.6;
+      this.orbitRing.rotation.y += dt * 3.3;
+
+      // Brillo dorado intenso cuando el ninja entra en la ventana crítica Issen
+      const dx = this.x - heroX;
+      const inIssenZone = dx >= -0.15 && dx <= PHYSICS.ISSEN_RANGE;
+      this.orbitRingMat.color.setHex(inIssenZone ? 0xfacc15 : 0xff4d6d);
+      const scale = inIssenZone ? 1.16 : 1.0;
+      this.orbitRing.scale.setScalar(scale);
     } else if (this.spinner) {
-      this.spinner.rotation.z += dt * 11.5;
+      this.spinner.rotation.z += dt * 12.0;
+
+      if (this.behavior === 'patrol') {
+        const mid = (this.patrolMinX + this.patrolMaxX) * 0.5;
+        const amp = Math.max(0.25, (this.patrolMaxX - this.patrolMinX) * 0.5);
+        this.x = mid + Math.sin(this.phase * 0.58) * amp;
+        this.group.position.x = this.x;
+      } else if (this.behavior === 'oscillate') {
+        const yWave = Math.sin(this.phase * 0.52) * 0.9;
+        this.isUnder = yWave < 0;
+        this.group.position.y = yWave;
+      }
     }
   }
 
@@ -775,8 +1232,8 @@ export class Collectible3D {
       const mat = new THREE.MeshStandardMaterial({
         color: 0xff2a54,
         emissive: 0xc9184a,
-        emissiveIntensity: 0.42,
-        roughness: 0.2,
+        emissiveIntensity: 0.44,
+        roughness: 0.18,
       });
       const stemMat = new THREE.MeshBasicMaterial({ color: 0x52b788 });
       const c1 = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 14), mat);
@@ -801,7 +1258,7 @@ export class Collectible3D {
       const c = colors[type] || 0xfacc15;
       const gem = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.32, 0),
-        new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.65, roughness: 0.18 })
+        new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.68, roughness: 0.16 })
       );
       const halo = new THREE.Mesh(
         new THREE.RingGeometry(0.42, 0.52, 20),
@@ -839,9 +1296,9 @@ export class VFXSystem {
     this.effects = [];
     this.rings = [];
     this.logs = [];
+    this.slashes = [];
 
-    // Partículas ambientales con textura suave (adiós a los cuadrados grises duros)
-    const count = 90;
+    const count = 95;
     const geom = new THREE.BufferGeometry();
     const positions = new Float32Array(count * 3);
     this.velocities = [];
@@ -861,9 +1318,9 @@ export class VFXSystem {
     this.ambientMat = new THREE.PointsMaterial({
       color: BIOMES[0].particleColor,
       map: tex,
-      size: 0.48,
+      size: 0.5,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.86,
       depthWrite: false,
     });
     this.ambientPoints = new THREE.Points(geom, this.ambientMat);
@@ -877,7 +1334,7 @@ export class VFXSystem {
   spawnShockwave(x, y, z, colorHex = 0xfacc15) {
     const THREE = this.THREE;
     const mesh = new THREE.Mesh(
-      new THREE.RingGeometry(0.25, 0.45, 28),
+      new THREE.RingGeometry(0.25, 0.46, 28),
       new THREE.MeshBasicMaterial({
         color: colorHex,
         transparent: true,
@@ -907,27 +1364,54 @@ export class VFXSystem {
     }
   }
 
-  spawnSlicedOni(x, y, z) {
+  spawnIssenFlash(x, y, z) {
     const THREE = this.THREE;
-    this.spawnBurst(x, y, z, 0xf72585, 22);
-    this.spawnShockwave(x, y, z, 0x00f5d4);
+    this.spawnBurst(x, y, z, 0xfacc15, 28);
+    this.spawnShockwave(x, y, z, 0xffffff);
 
-    // Dos mitades del Orbe Oni que salen despedidas en direcciones opuestas
+    // Cruz luminosa cinematográfica de Corte Crítico Issen
+    [-0.42, 0.42].forEach((angle, idx) => {
+      const beam = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.4, idx === 0 ? 0.18 : 0.11),
+        new THREE.MeshBasicMaterial({
+          color: idx === 0 ? 0xffffff : 0x00f5d4,
+          transparent: true,
+          opacity: 1,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      beam.position.set(x, y, z + 0.15);
+      beam.rotation.z = angle;
+      this.scene.add(beam);
+      this.slashes.push({ mesh: beam, life: 0.34, maxLife: 0.34 });
+    });
+  }
+
+  spawnSlicedOni(x, y, z, isIssen = false) {
+    const THREE = this.THREE;
+    if (isIssen) {
+      this.spawnIssenFlash(x, y, z);
+    } else {
+      this.spawnBurst(x, y, z, 0xf72585, 22);
+      this.spawnShockwave(x, y, z, 0x00f5d4);
+    }
+
     [-1, 1].forEach((dir) => {
       const half = new THREE.Mesh(
         new THREE.SphereGeometry(0.32, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
         new THREE.MeshStandardMaterial({
           color: 0x7209b7,
-          emissive: 0xff4d6d,
-          emissiveIntensity: 0.85,
+          emissive: isIssen ? 0xfacc15 : 0xff4d6d,
+          emissiveIntensity: 0.9,
           side: THREE.DoubleSide,
         })
       );
       half.position.set(x, y, z);
       half.rotation.x = dir > 0 ? 0 : Math.PI;
-      const vel = new THREE.Vector3(2.2 + Math.random() * 2, dir * 4.2, dir * 1.6);
+      const vel = new THREE.Vector3(2.4 + Math.random() * 2.2, dir * 4.6, dir * 1.6);
       this.scene.add(half);
-      this.effects.push({ mesh: half, vel, life: 0.75, maxLife: 0.75, gravity: 9, spin: dir * 9 });
+      this.effects.push({ mesh: half, vel, life: 0.78, maxLife: 0.78, gravity: 9, spin: dir * 10 });
     });
   }
 
@@ -958,7 +1442,6 @@ export class VFXSystem {
   }
 
   update(dt, heroX) {
-    // Partículas ambientales
     const pos = this.ambientPoints.geometry.attributes.position.array;
     const count = pos.length / 3;
     for (let i = 0; i < count; i++) {
@@ -971,12 +1454,11 @@ export class VFXSystem {
     }
     this.ambientPoints.geometry.attributes.position.needsUpdate = true;
 
-    // Ondas de choque
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i];
       r.life -= dt;
       const p = 1 - Math.max(0, r.life / r.maxLife);
-      r.mesh.scale.setScalar(1 + p * 3.6);
+      r.mesh.scale.setScalar(1 + p * 3.8);
       r.mesh.material.opacity = (1 - p) * 0.9;
       if (r.life <= 0) {
         this.scene.remove(r.mesh);
@@ -984,7 +1466,18 @@ export class VFXSystem {
       }
     }
 
-    // Fragmentos y chispas
+    for (let i = this.slashes.length - 1; i >= 0; i--) {
+      const s = this.slashes[i];
+      s.life -= dt;
+      const p = Math.max(0, s.life / s.maxLife);
+      s.mesh.scale.set(1 + (1 - p) * 0.5, p, 1);
+      s.mesh.material.opacity = p;
+      if (s.life <= 0) {
+        this.scene.remove(s.mesh);
+        this.slashes.splice(i, 1);
+      }
+    }
+
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const e = this.effects[i];
       e.vel.y -= e.gravity * dt;

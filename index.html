@@ -4,11 +4,11 @@
     <link rel="canonical" href="https://alexisojeda.com.ar/publico/apps/02-juegos/Stick%20Hero%20Ninja/index.html">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Desafío del Puente Ninja 3D — Edición Shinobi Pro v2.1</title>
+    <title>Desafío del Puente Ninja 3D — Edición Maestro Shinobi v3.0</title>
 
-    <meta name="description" content="Desafío del Puente Ninja 3D v2.1: arcade de acción y precisión con personaje Shinobi articulado, corte Iaijutsu con katana, pilares móviles, Furia Shinobi y banda sonora japonesa adaptativa.">
-    <meta property="og:title" content="Desafío del Puente Ninja 3D — Edición Shinobi Pro">
-    <meta property="og:description" content="Arcade 3D en Three.js + música japonesa generativa en Tone.js: corte de katana, pilares móviles, 5 biomas con shaders y misiones dinámicas.">
+    <meta name="description" content="Desafío del Puente Ninja 3D v3.0: arcade de acción y precisión con Shinobi articulado, Iaijutsu y Corte Crítico Issen, 5 biomas escénicos texturizados, Dojo de armaduras y música japonesa generativa.">
+    <meta property="og:title" content="Desafío del Puente Ninja 3D — Edición Maestro Shinobi v3.0">
+    <meta property="og:description" content="Arcade 3D en Three.js + suite japonesa generativa en Tone.js: Corte Issen, 5 biomas propios, shurikens patrulleros y Dojo Shinobi.">
     <meta property="og:image" content="assets/images/ninjarojo.svg">
     <link rel="icon" href="assets/images/ninjarojo.svg" type="image/svg+xml">
 
@@ -20,13 +20,14 @@
     <script src="vendor/three.min.js"></script>
     <script src="vendor/Tone.js"></script>
 
-    <link rel="stylesheet" href="css/style.css?v=2.1">
+    <link rel="stylesheet" href="css/style.css?v=3.0">
 </head>
 <body>
     <div id="game-container">
         <canvas id="game-canvas"></canvas>
+        <div id="issen-flash" aria-hidden="true"></div>
 
-        <!-- Barra Superior: Pantalla Completa, Música y Efectos -->
+        <!-- Barra Superior: Pantalla Completa, Misión, Música y Efectos -->
         <div class="top-nav-buttons">
             <button id="fullscreen-button" title="Pantalla completa (F)" aria-label="Activar pantalla completa">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
@@ -47,7 +48,7 @@
             </div>
         </div>
 
-        <!-- HUD Principal Compacto (despeja el centro de la escena 3D) -->
+        <!-- HUD Principal Compacto -->
         <header id="game-hud">
             <div class="hud-left-stack">
                 <div class="hud-vitals-row">
@@ -62,7 +63,7 @@
                             <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
                         </span>
                     </div>
-                    <div id="gems-counter" title="Cerezas Ninja">
+                    <div id="gems-counter" title="Cerezas de la partida">
                         <span class="gem-icon">🍒</span>
                         <span id="gems-count">0</span>
                     </div>
@@ -77,7 +78,6 @@
                 </div>
             </div>
 
-            <!-- Puntuación integrada arriba para no empujar carteles al centro -->
             <div id="score-wrapper">
                 <div id="score">0</div>
                 <div id="combo-text">Combo x2</div>
@@ -98,6 +98,7 @@
             <div id="perfect-text">¡PERFECTO! +2</div>
             <div id="powerup-notification"></div>
             <div id="substitution-text">¡SUSTITUCIÓN KAWARIMI! 🪵</div>
+            <div id="wall-warning-pill">⬆️ ¡SUBÍ! Toca para voltearte</div>
         </div>
 
         <!-- Power-up temporal activo -->
@@ -109,17 +110,17 @@
             </div>
         </div>
 
-        <!-- Botón permanente de Katana Iaijutsu (siempre visible en partida con estado contextual) -->
+        <!-- Botón permanente de Katana Iaijutsu -->
         <button id="slash-button" type="button" aria-label="Corte Katana Iaijutsu">
             <span class="slash-icon">⚔️</span>
             <span class="slash-label" id="slash-state-label">KATANA</span>
             <span class="slash-key" id="slash-sub-label">En cruce</span>
         </button>
 
-        <!-- Instrucciones iniciales breves (barra inferior discreta) -->
+        <!-- Instrucciones iniciales breves -->
         <div id="instructions">
-            <span class="inst-main">Mantén pulsado para estirar el puente</span>
-            <span class="inst-sub">Al cruzar: Toca para voltearte · Botón ⚔️ corta Orbes Oni</span>
+            <span class="inst-main">Mantén pulsado para canalizar el puente</span>
+            <span class="inst-sub">Al cruzar: Toca para voltearte · ⚔️ cerca de un Oni = ¡Corte Issen!</span>
         </div>
 
         <!-- Progreso de Nivel -->
@@ -130,51 +131,76 @@
             <span id="progress-target-text">0 / 6 · Nivel 2</span>
         </div>
 
-        <!-- Pantalla de Inicio -->
+        <!-- Pantalla de Inicio & Dojo Shinobi -->
         <div id="start-screen">
-            <span class="eyebrow">Edición Shinobi Pro · v2.1</span>
             <h1 class="game-title">DESAFÍO DEL PUENTE</h1>
-            <p class="subtitle">Acción, Precisión &amp; Katana 3D</p>
+            <span class="eyebrow">Edición Maestro Shinobi · v3.0</span>
+
+            <!-- Barra de Progreso Persistente del Dojo -->
+            <div class="dojo-status-bar">
+                <div class="dojo-pill" id="dojo-rank-pill" title="Tu rango en el Dojo según tu mejor récord">
+                    <span id="dojo-rank-icon">🥋</span>
+                    <span id="dojo-rank-name">Rango: Genin</span>
+                </div>
+                <div class="dojo-pill bank" title="Cerezas acumuladas para desbloquear armaduras">
+                    <span>🍒 Arca:</span>
+                    <strong id="cherry-bank-count">0</strong>
+                </div>
+            </div>
 
             <div class="skin-selection-container">
-                <p class="section-label">Elige tu Armadura Shinobi</p>
+                <p class="section-label" id="skin-clan-subtitle">Armadura Shinobi · Clan Iga</p>
                 <div class="skin-selector">
-                    <button class="skin-btn active" data-skin="rojo" title="Shinobi Carmesí">
+                    <button class="skin-btn active" data-skin="rojo" title="Carmesí — Clan Iga (Bufanda)">
                         <span class="skin-color-preview red"></span>
                         <span class="skin-name">Carmesí</span>
+                        <span class="skin-tag">Bufanda</span>
                     </button>
-                    <button class="skin-btn" data-skin="azul" title="Sombra Nocturna">
+                    <button class="skin-btn" data-skin="azul" title="Sombra — Clan Kōga (Espadas gemelas)">
                         <span class="skin-color-preview blue"></span>
                         <span class="skin-name">Sombra</span>
+                        <span class="skin-tag">Kodachi</span>
                     </button>
-                    <button class="skin-btn" data-skin="rosa" title="Espíritu Sakura">
+                    <button class="skin-btn" data-skin="rosa" title="Sakura — Flor del Alba">
                         <span class="skin-color-preview pink"></span>
                         <span class="skin-name">Sakura</span>
+                        <span class="skin-tag">Cresta</span>
                     </button>
-                    <button class="skin-btn" data-skin="dorado" title="Maestro Imperial">
+                    <button class="skin-btn" data-skin="dorado" title="Maestro — Guardia Imperial (Sombrero Kasa)">
                         <span class="skin-color-preview gold"></span>
                         <span class="skin-name">Maestro</span>
+                        <span class="skin-tag">Kasa</span>
+                    </button>
+                    <button class="skin-btn" data-skin="relampago" title="Raikiri — Ronin del Trueno">
+                        <span class="skin-color-preview thunder"></span>
+                        <span class="skin-name">Raikiri</span>
+                        <span class="skin-tag" data-cost-label="relampago">🔒 20 🍒</span>
+                    </button>
+                    <button class="skin-btn" data-skin="espectral" title="Oni Kage — Señor Carmesí">
+                        <span class="skin-color-preview oni"></span>
+                        <span class="skin-name">Oni Kage</span>
+                        <span class="skin-tag" data-cost-label="espectral">🔒 45 🍒</span>
                     </button>
                 </div>
             </div>
 
             <div class="start-features-hint">
-                <div class="feature-item">⚔️ Corte Iaijutsu</div>
-                <div class="feature-item">🔥 Furia Shinobi</div>
-                <div class="feature-item">🏯 Pilares Móviles</div>
-                <div class="feature-item">🎵 Koto &amp; Taiko</div>
+                <div class="feature-item">⚡ Corte Crítico Issen</div>
+                <div class="feature-item">🎋 5 Biomas Propios</div>
+                <div class="feature-item">🌀 Shuriken Patrulla</div>
+                <div class="feature-item">🎵 Suite Koto &amp; Taiko</div>
             </div>
 
             <div id="loader"></div>
             <button id="start-button">Comenzar Partida</button>
-            <p id="start-hint">Mantén pulsado para estirar el bastón Bō, invierte tu carrera para esquivar trampas y corta los Orbes Oni con tu katana.</p>
+            <p id="start-hint">Canaliza el bastón Bō, esquiva shurikens móviles cambiando de carril y corta Orbes Oni en el último instante para desatar el Destello Issen.</p>
         </div>
 
         <!-- Pantalla de Fin de Partida -->
         <div id="game-over-screen">
             <div class="game-over-card">
-                <span class="defeat-badge">Crónica Finalizada</span>
                 <h1>HONOR SHINOBI</h1>
+                <p class="defeat-badge" id="gameover-rank-badge">Rango Genin · Crónica Finalizada</p>
 
                 <div class="stats-grid">
                     <div class="stat-box">
@@ -198,13 +224,17 @@
                         <span class="stat-value" id="final-perfects">0</span>
                     </div>
                     <div class="stat-box">
-                        <span class="stat-label">Cortes Oni ⚔️</span>
+                        <span class="stat-label">Cortes / Issen ⚔️</span>
                         <span class="stat-value" id="final-slashes">0</span>
                     </div>
                 </div>
 
+                <p class="gameover-bank-line">Arca del Dojo: <strong id="gameover-bank-total">0 🍒</strong></p>
                 <p id="new-high-score-text">🏆 ¡NUEVO RÉCORD PERSONAL! 🏆</p>
-                <button id="restart-button">Jugar de Nuevo</button>
+                <div class="gameover-actions">
+                    <button id="restart-button">Jugar de Nuevo</button>
+                    <button id="dojo-menu-button" type="button">Dojo / Armaduras</button>
+                </div>
             </div>
         </div>
     </div>

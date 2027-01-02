@@ -1,8 +1,8 @@
 /**
- * main.js — Orquestador principal de Desafío del Puente Ninja 3D v2.0 (Edición Shinobi Pro)
+ * main.js — Orquestador principal de Desafío del Puente Ninja 3D v3.0 (Edición Maestro Shinobi)
  */
 
-import { BIOMES, PHYSICS } from './config.js';
+import { BIOMES, NINJA_SKINS, PHYSICS } from './config.js';
 import { NinjaHero3D } from './character.js';
 import {
   ScenicEnvironment3D,
@@ -18,23 +18,45 @@ import {
   computeLandingPoints,
   updateFuryMeter,
   evaluateObstacleInteraction,
+  evaluateUnderWallWarning,
+  getDojoRank,
+  tryUnlockSkin,
   createMission,
   advanceMission,
 } from './gameplay.js';
 
 const HIGH_SCORE_KEY = 'ninjaBridgeHighScore';
+const CHERRY_BANK_KEY = 'ninjaBridgeCherryBank';
+const UNLOCKED_SKINS_KEY = 'ninjaBridgeUnlockedSkins';
+const SELECTED_SKIN_KEY = 'ninjaBridgeSelectedSkin';
 
-function readHighScore() {
+function readIntStorage(key, fallback = 0) {
   try {
-    return parseInt(window.localStorage.getItem(HIGH_SCORE_KEY) || '0', 10) || 0;
+    return parseInt(window.localStorage.getItem(key) || String(fallback), 10) || fallback;
   } catch (_) {
-    return 0;
+    return fallback;
   }
 }
 
-function persistHighScore(val) {
+function writeStorage(key, val) {
   try {
-    window.localStorage.setItem(HIGH_SCORE_KEY, String(val));
+    window.localStorage.setItem(key, String(val));
+  } catch (_) {}
+}
+
+function readUnlockedSkins() {
+  try {
+    const raw = window.localStorage.getItem(UNLOCKED_SKINS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function persistUnlockedSkins(list) {
+  try {
+    window.localStorage.setItem(UNLOCKED_SKINS_KEY, JSON.stringify(list));
   } catch (_) {}
 }
 
@@ -45,10 +67,12 @@ window.addEventListener('DOMContentLoaded', () => {
   // --- Referencias DOM ---
   const container = document.getElementById('game-container');
   const canvas = document.getElementById('game-canvas');
+  const issenFlashEl = document.getElementById('issen-flash');
   const scoreEl = document.getElementById('score');
   const comboEl = document.getElementById('combo-text');
   const perfectEl = document.getElementById('perfect-text');
   const substitutionEl = document.getElementById('substitution-text');
+  const wallWarningEl = document.getElementById('wall-warning-pill');
   const powerupToast = document.getElementById('powerup-notification');
   const activePowerupBar = document.getElementById('active-powerup-bar');
   const activePowerupIcon = document.getElementById('active-powerup-icon');
@@ -77,11 +101,19 @@ window.addEventListener('DOMContentLoaded', () => {
   const gameOverScreen = document.getElementById('game-over-screen');
   const startButton = document.getElementById('start-button');
   const restartButton = document.getElementById('restart-button');
+  const dojoMenuButton = document.getElementById('dojo-menu-button');
   const muteButton = document.getElementById('mute-button');
   const musicButton = document.getElementById('music-button');
   const iconUnmuted = document.getElementById('icon-unmuted');
   const iconMuted = document.getElementById('icon-muted');
   const fullscreenButton = document.getElementById('fullscreen-button');
+
+  const dojoRankIconEl = document.getElementById('dojo-rank-icon');
+  const dojoRankNameEl = document.getElementById('dojo-rank-name');
+  const cherryBankEl = document.getElementById('cherry-bank-count');
+  const skinClanSubtitle = document.getElementById('skin-clan-subtitle');
+  const gameoverRankBadge = document.getElementById('gameover-rank-badge');
+  const gameoverBankTotal = document.getElementById('gameover-bank-total');
 
   const finalScoreEl = document.getElementById('final-score');
   const highScoreEl = document.getElementById('high-score');
@@ -100,23 +132,38 @@ window.addEventListener('DOMContentLoaded', () => {
   const isMobile = window.matchMedia('(pointer: coarse)').matches;
   const audio = new ShinobiAudioEngine();
 
-  // --- Estado de partida ---
+  // --- Estado persistente del Dojo ---
+  let highScore = readIntStorage(HIGH_SCORE_KEY, 0);
+  let cherryBank = readIntStorage(CHERRY_BANK_KEY, 0);
+  let unlockedSkins = readUnlockedSkins();
   let selectedSkin = 'rojo';
+  try {
+    const savedSkin = window.localStorage.getItem(SELECTED_SKIN_KEY);
+    if (savedSkin && NINJA_SKINS[savedSkin]) {
+      const cost = NINJA_SKINS[savedSkin].cost || 0;
+      if (cost === 0 || unlockedSkins.includes(savedSkin)) selectedSkin = savedSkin;
+    }
+  } catch (_) {}
+
+  // --- Estado de partida ---
   let gamePhase = 'start';
   let score = 0;
-  let highScore = readHighScore();
   let level = 1;
   let levelProgress = 0;
   let levelTarget = 6;
   let gemsCollected = 0;
   let perfectCount = 0;
   let slashesCount = 0;
+  let issenCount = 0;
   let crossingsCount = 0;
   let comboStreak = 0;
   let lives = 3;
+  let stepToggle = false;
 
   let isPressing = false;
   let isFlipped = false;
+  let isCoyoteLanding = false;
+  let coyoteVaultTriggered = false;
   let slashWindowTimer = 0;
   let hitStopTimer = 0;
   let isInvulnerable = false;
@@ -147,6 +194,37 @@ window.addEventListener('DOMContentLoaded', () => {
     return BIOMES[(level - 1) % BIOMES.length];
   }
 
+  function syncDojoUI() {
+    const { current, next } = getDojoRank(highScore);
+    if (dojoRankIconEl) dojoRankIconEl.textContent = current.badge;
+    if (dojoRankNameEl) {
+      dojoRankNameEl.textContent = next
+        ? `${current.title} · Próx: ${next.minScore} pts`
+        : `${current.title} (Máx)`;
+    }
+    if (cherryBankEl) cherryBankEl.textContent = String(cherryBank);
+
+    const activeSkinObj = NINJA_SKINS[selectedSkin] || NINJA_SKINS.rojo;
+    if (skinClanSubtitle) {
+      skinClanSubtitle.textContent = `${activeSkinObj.name} · ${activeSkinObj.clan}`;
+    }
+
+    skinButtons.forEach((btn) => {
+      const key = btn.dataset.skin;
+      const skin = NINJA_SKINS[key];
+      if (!skin) return;
+      const isUnlocked = (skin.cost || 0) === 0 || unlockedSkins.includes(key);
+      btn.classList.toggle('active', key === selectedSkin);
+      btn.classList.toggle('locked', !isUnlocked);
+      btn.classList.toggle('can-afford', !isUnlocked && cherryBank >= skin.cost);
+
+      const costLabel = btn.querySelector(`[data-cost-label="${key}"]`);
+      if (costLabel) {
+        costLabel.textContent = isUnlocked ? (key === 'relampago' ? 'Trueno' : 'Cuernos') : `🔒 ${skin.cost} 🍒`;
+      }
+    });
+  }
+
   function init3D() {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
@@ -171,7 +249,6 @@ window.addEventListener('DOMContentLoaded', () => {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
-    // Iluminación cinematográfica de 3 puntos (Hemisférica + Sol con sombra + Contraluz Rim)
     const hemi = new THREE.HemisphereLight(b.ambientSky, b.ambientGround, 1.15);
     scene.add(hemi);
 
@@ -199,6 +276,7 @@ window.addEventListener('DOMContentLoaded', () => {
     vfx = new VFXSystem(THREE, scene);
     createLaserGuide();
     setupPreviewScene();
+    syncDojoUI();
   }
 
   function updateCameraFraming() {
@@ -270,6 +348,13 @@ window.addEventListener('DOMContentLoaded', () => {
     if (navigator.vibrate) navigator.vibrate(pattern);
   }
 
+  function triggerIssenScreenFlash() {
+    if (!issenFlashEl) return;
+    issenFlashEl.classList.remove('active');
+    void issenFlashEl.offsetWidth;
+    issenFlashEl.classList.add('active');
+  }
+
   function clearTopAlerts(exceptEl) {
     [levelUpBanner, perfectEl, powerupToast, substitutionEl].forEach((el) => {
       if (!el || el === exceptEl) return;
@@ -297,6 +382,12 @@ window.addEventListener('DOMContentLoaded', () => {
     perfectEl.classList.add('animate');
   }
 
+  function hasOniThreatAhead() {
+    return obstacles.some(
+      (o) => !o.resolved && o.kind === 'oni_orb' && (!hero || (o.x >= hero.mesh.position.x - 0.5 && o.x <= hero.mesh.position.x + 4.2))
+    );
+  }
+
   function syncSlashButtonHUD() {
     if (!slashButton) return;
     if (gamePhase === 'start' || gamePhase === 'gameover') {
@@ -307,6 +398,14 @@ window.addEventListener('DOMContentLoaded', () => {
     const hasOniAhead = obstacles.some(
       (o) => !o.resolved && o.kind === 'oni_orb' && (!hero || o.x >= hero.mesh.position.x - 0.5)
     );
+    const inIssenZone = obstacles.some(
+      (o) =>
+        !o.resolved &&
+        o.kind === 'oni_orb' &&
+        hero &&
+        o.x - hero.mesh.position.x >= -0.2 &&
+        o.x - hero.mesh.position.x <= PHYSICS.ISSEN_RANGE
+    );
     const isCrossing = gamePhase === 'walking';
 
     slashButton.classList.add('in-game');
@@ -314,7 +413,10 @@ window.addEventListener('DOMContentLoaded', () => {
     slashButton.classList.toggle('has-target', isCrossing && hasOniAhead);
 
     if (slashStateLabel && slashSubLabel) {
-      if (isCrossing && hasOniAhead) {
+      if (isCrossing && inIssenZone) {
+        slashStateLabel.textContent = '¡ISSEN!';
+        slashSubLabel.textContent = 'Crítico x2';
+      } else if (isCrossing && hasOniAhead) {
         slashStateLabel.textContent = '¡CORTAR!';
         slashSubLabel.textContent = 'Orbe Oni';
       } else if (isCrossing) {
@@ -416,7 +518,7 @@ window.addEventListener('DOMContentLoaded', () => {
       biomeAnnounce.textContent = `${b.name} · ${b.subtitle}`;
       clearTopAlerts(levelUpBanner);
       levelUpBanner.classList.add('active');
-      setTimeout(() => levelUpBanner.classList.remove('active'), 1900);
+      setTimeout(() => levelUpBanner.classList.remove('active'), 1950);
 
       scenicEnv.setBiome(b);
       vfx.setBiomeColor(b.particleColor);
@@ -426,13 +528,13 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // --- Generación Procedural de Plataformas, Ítems y Amenazas ---
+  // --- Generación Procedural de Plataformas, Ítems y Amenazas Dinámicas v3.0 ---
   function spawnNextSegment() {
     const prev = platforms[platforms.length - 1];
     const b = currentBiome();
 
     const minGap = Math.max(2.0, 2.5 - level * 0.05);
-    const maxGap = Math.min(8.4, 4.6 + level * 0.38);
+    const maxGap = Math.min(8.5, 4.6 + level * 0.38);
     const gap = minGap + Math.random() * (maxGap - minGap);
 
     const isPrecision = level >= 2 && crossingsCount > 2 && Math.random() < 0.22;
@@ -453,20 +555,42 @@ window.addEventListener('DOMContentLoaded', () => {
     });
     platforms.push(nextP);
 
-    // Poblar el puente con desafíos e ítems
     if (gap >= 2.35) {
       const midX = prev.rightEdgeX + gap * 0.52;
-      const spawnThreat = crossingsCount >= 1 && gap >= 2.9 && Math.random() < Math.min(0.76, 0.44 + level * 0.06);
+      const spawnThreat = crossingsCount >= 1 && gap >= 2.85 && Math.random() < Math.min(0.8, 0.46 + level * 0.06);
 
       if (spawnThreat) {
-        const kind = level >= 2 && Math.random() < 0.38 ? 'shuriken_trap' : 'oni_orb';
-        const threatUnder = kind === 'shuriken_trap' ? Math.random() < 0.48 : Math.random() < 0.32;
-        obstacles.push(new Obstacle3D(THREE, scene, midX, threatUnder, kind));
+        // Dúo táctico en puentes largos de niveles altos (esquive + corte en la misma carrera)
+        const allowDuo = level >= 3 && gap >= 5.3 && Math.random() < 0.36;
 
-        // Colocar recompensa complementaria en un tramo distinto o carril opuesto
-        if (gap >= 4.2) {
-          const itemX = prev.rightEdgeX + gap * 0.26;
-          collectibles.push(new Collectible3D(THREE, scene, itemX, !threatUnder, pickItemType()));
+        if (allowDuo) {
+          const firstX = prev.rightEdgeX + gap * 0.33;
+          const secondX = prev.rightEdgeX + gap * 0.7;
+          const trapUnder = Math.random() < 0.5;
+          obstacles.push(new Obstacle3D(THREE, scene, firstX, trapUnder, 'shuriken_trap', { behavior: 'static' }));
+          obstacles.push(new Obstacle3D(THREE, scene, secondX, !trapUnder, 'oni_orb'));
+          collectibles.push(new Collectible3D(THREE, scene, prev.rightEdgeX + gap * 0.51, !trapUnder, 'cherry'));
+        } else {
+          const kind = level >= 2 && Math.random() < 0.4 ? 'shuriken_trap' : 'oni_orb';
+          const threatUnder = kind === 'shuriken_trap' ? Math.random() < 0.48 : Math.random() < 0.32;
+          let behavior = 'static';
+          if (kind === 'shuriken_trap' && level >= 2 && gap >= 3.6) {
+            if (level >= 3 && Math.random() < 0.38) behavior = 'oscillate';
+            else if (Math.random() < 0.58) behavior = 'patrol';
+          }
+
+          obstacles.push(
+            new Obstacle3D(THREE, scene, midX, threatUnder, kind, {
+              behavior,
+              minX: prev.rightEdgeX + 0.85,
+              maxX: nextX - 0.85,
+            })
+          );
+
+          if (gap >= 4.1) {
+            const itemX = prev.rightEdgeX + gap * 0.26;
+            collectibles.push(new Collectible3D(THREE, scene, itemX, !threatUnder, pickItemType()));
+          }
         }
       } else {
         const isUnder = Math.random() < 0.52;
@@ -520,22 +644,21 @@ window.addEventListener('DOMContentLoaded', () => {
     laserGuideLine.visible = false;
   }
 
-  // --- Acción de Corte con Katana (Iaijutsu) ---
+  // --- Acción de Corte con Katana (Iaijutsu / Issen) ---
   function triggerKatanaSlash() {
     audio.init();
     if (gamePhase === 'walking') {
       slashWindowTimer = 0.28;
-      hero.triggerSlash();
+      hero.triggerSlash(false);
       audio.play('slash');
       triggerHaptic(15);
     } else if (gamePhase === 'waiting') {
-      // Permite probar el botón en la plataforma sin arruinar el puente y enseña su uso
-      hero.triggerSlash();
+      hero.triggerSlash(false);
       audio.play('slash');
       triggerHaptic(10);
       if (!shownIdleSlashHint) {
         shownIdleSlashHint = true;
-        showToast('⚔️', 'Usá Katana mientras cruzás para partir Orbes Oni');
+        showToast('⚔️', 'Cortá justo antes de chocar con un Oni para lograr ¡ISSEN!');
       }
     }
   }
@@ -552,14 +675,18 @@ window.addEventListener('DOMContentLoaded', () => {
       platformWidth: p1.width,
       furyActive,
       isPrecisionPillar: p1.isPrecision,
+      allowCoyoteSave: true,
     });
 
     audio.play('land');
     screenShake = evalRes.isPerfect ? 13 : 5;
+    isCoyoteLanding = Boolean(evalRes.isCoyoteSave);
+    coyoteVaultTriggered = false;
 
     if (evalRes.isPerfect) {
       comboStreak++;
       perfectCount++;
+      hero.triggerCelebration();
       audio.play('perfect');
       if (comboStreak > 1) {
         audio.play('combo', comboStreak);
@@ -599,6 +726,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   function triggerDamageOrFall() {
+    if (wallWarningEl) wallWarningEl.classList.remove('active');
     syncSlashButtonHUD();
     if (isInvulnerable) return;
 
@@ -642,7 +770,10 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function recoverHeroToStartPlatform() {
     isFlipped = false;
+    isCoyoteLanding = false;
+    coyoteVaultTriggered = false;
     slashWindowTimer = 0;
+    if (wallWarningEl) wallWarningEl.classList.remove('active');
     hero.resetRotation();
     const p0 = platforms[0];
     hero.setPosition(p0.rightEdgeX - 0.65, 0, 0);
@@ -664,21 +795,35 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function showGameOver() {
     gamePhase = 'gameover';
+    if (wallWarningEl) wallWarningEl.classList.remove('active');
     syncSlashButtonHUD();
+
     finalScoreEl.textContent = String(score);
     finalLevelEl.textContent = String(level);
     finalGemsEl.textContent = String(gemsCollected);
     finalPerfectsEl.textContent = String(perfectCount);
-    if (finalSlashesEl) finalSlashesEl.textContent = String(slashesCount);
+    if (finalSlashesEl) {
+      finalSlashesEl.textContent = issenCount > 0 ? `${slashesCount} (${issenCount}⚡)` : String(slashesCount);
+    }
 
     let isRecord = false;
     if (score > highScore) {
       highScore = score;
-      persistHighScore(highScore);
+      writeStorage(HIGH_SCORE_KEY, highScore);
       isRecord = true;
     }
+
+    const { current } = getDojoRank(highScore);
+    if (gameoverRankBadge) {
+      gameoverRankBadge.textContent = `${current.badge} Rango ${current.title} · Crónica Finalizada`;
+    }
+    if (gameoverBankTotal) {
+      gameoverBankTotal.textContent = `${cherryBank} 🍒`;
+    }
+
     highScoreEl.textContent = String(highScore);
     newHighScoreEl.style.display = isRecord ? 'block' : 'none';
+    syncDojoUI();
     gameOverScreen.classList.add('active');
   }
 
@@ -699,13 +844,13 @@ window.addEventListener('DOMContentLoaded', () => {
 
     if (gamePhase === 'start') {
       hero.update(dt, { gamePhase: 'start', isFlipped: false });
-      scenicEnv.update(dt, 0, lights);
+      const envRes = scenicEnv.update(dt, 0, lights);
+      if (envRes && envRes.thunderTriggered) audio.play('thunder');
       vfx.update(dt, 0);
       renderer.render(scene, camera);
       return;
     }
 
-    // Screen Shake amortiguado
     if (screenShake > 0) {
       screenShake *= 0.87;
       shakeOffset.set((Math.random() - 0.5) * screenShake * 0.038, (Math.random() - 0.5) * screenShake * 0.038, 0);
@@ -714,7 +859,6 @@ window.addEventListener('DOMContentLoaded', () => {
       shakeOffset.set(0, 0, 0);
     }
 
-    // Timers de Furia, Powerup, Corte e Invulnerabilidad
     if (furyActive) {
       furyTimeLeft -= dt;
       updateFuryHUD();
@@ -738,11 +882,10 @@ window.addEventListener('DOMContentLoaded', () => {
       if (invulnerableTimer <= 0) isInvulnerable = false;
     }
 
-    // Actualizar plataformas (pilares móviles oscilan en espera y estiramiento)
     if (platforms[0]) platforms[0].update(dt, -9999);
     if (platforms[1]) platforms[1].update(dt, platforms[0].rightEdgeX + 1.45);
+    if (currentStick) currentStick.updateElasticBounce(dt);
 
-    // Fases de juego
     if (gamePhase === 'stretching') {
       currentStick.setStartX(platforms[0].rightEdgeX);
       currentStick.grow(dt, furyActive);
@@ -760,7 +903,26 @@ window.addEventListener('DOMContentLoaded', () => {
 
       hero.mesh.position.x += walkSpeed * dt;
 
-      // 1. Interacción con Obstáculos / Orbes Oni
+      // Alerta temprana si viene colgado boca abajo cerca del muro destino
+      if (wallWarningEl) {
+        const warn = !currentStick.isFailed && evaluateUnderWallWarning({
+          heroX: hero.mesh.position.x,
+          isFlipped,
+          nextPlatformX: p1.x,
+        });
+        wallWarningEl.classList.toggle('active', warn);
+      }
+
+      // Salvada acrobática al borde cuando el bastón quedó a milímetros
+      if (isCoyoteLanding && !coyoteVaultTriggered && !isFlipped && hero.mesh.position.x >= stickEndX - 0.12) {
+        coyoteVaultTriggered = true;
+        hero.triggerCelebration();
+        audio.play('coyote_save');
+        vfx.spawnBurst(p1.x, 0.25, 0, 0x38bdf8, 12);
+        showFloatingBanner('🤸 ¡SALVADA ACROBÁTICA!', '#38bdf8');
+      }
+
+      // 1. Interacción con Obstáculos / Corte Iaijutsu & Issen
       for (let i = obstacles.length - 1; i >= 0; i--) {
         const obs = obstacles[i];
         const res = evaluateObstacleInteraction({
@@ -774,12 +936,27 @@ window.addEventListener('DOMContentLoaded', () => {
         if (res.action === 'slashed') {
           obs.resolved = true;
           slashesCount++;
-          if (furyActive && slashWindowTimer <= 0) hero.triggerSlash();
-          audio.play('oni_cut');
-          vfx.spawnSlicedOni(obs.group.position.x, obs.group.position.y, 0);
-          hitStopTimer = PHYSICS.HITSTOP_DURATION;
-          screenShake = 11;
-          showFloatingBanner(`⚔️ ¡CORTE IAIJUTSU! +${res.bonusPoints}`, '#00f5d4');
+          if (res.isIssen) {
+            issenCount++;
+            hero.triggerSlash(true);
+            hero.triggerCelebration();
+            audio.play('issen');
+            triggerIssenScreenFlash();
+            vfx.spawnSlicedOni(obs.group.position.x, obs.group.position.y, 0, true);
+            hitStopTimer = PHYSICS.HITSTOP_ISSEN;
+            screenShake = 16;
+            triggerHaptic([25, 18, 45]);
+            showFloatingBanner(`⚡ ¡CORTE ISSEN! +${res.bonusPoints}`, '#facc15');
+            notifyMissionEvent('issen', 1);
+          } else {
+            if (furyActive && slashWindowTimer <= 0) hero.triggerSlash(false);
+            audio.play('oni_cut');
+            vfx.spawnSlicedOni(obs.group.position.x, obs.group.position.y, 0, false);
+            hitStopTimer = PHYSICS.HITSTOP_DURATION;
+            screenShake = 11;
+            showFloatingBanner(`⚔️ ¡CORTE IAIJUTSU! +${res.bonusPoints}`, '#00f5d4');
+          }
+
           addScore(res.bonusPoints);
           addFury(res.furyGain);
           notifyMissionEvent('slash', 1);
@@ -788,6 +965,7 @@ window.addEventListener('DOMContentLoaded', () => {
         } else if (res.action === 'dodged') {
           obs.dodgedCounted = true;
           addFury(res.furyGain);
+          notifyMissionEvent('dodge', 1);
         } else if (res.action === 'hit') {
           obs.resolved = true;
           vfx.spawnBurst(obs.group.position.x, obs.group.position.y, 0, 0xff2a54, 18);
@@ -798,7 +976,7 @@ window.addEventListener('DOMContentLoaded', () => {
         }
       }
 
-      // 2. Recolección de Cerezas y Artefactos
+      // 2. Recolección de Cerezas (guardadas en tiempo real en el Arca del Dojo) y Artefactos
       if (gamePhase === 'walking') {
         for (let i = collectibles.length - 1; i >= 0; i--) {
           const item = collectibles[i];
@@ -810,6 +988,8 @@ window.addEventListener('DOMContentLoaded', () => {
           if ((magnetHit || sameLane) && (dx < 0.95 || dist < 1.45)) {
             if (item.type === 'cherry') {
               gemsCollected++;
+              cherryBank++;
+              writeStorage(CHERRY_BANK_KEY, cherryBank);
               gemsEl.textContent = String(gemsCollected);
               addScore(furyActive ? 2 : 1);
               addFury(12);
@@ -835,10 +1015,15 @@ window.addEventListener('DOMContentLoaded', () => {
         } else if (isFlipped && hero.mesh.position.x >= p1.x - 0.18) {
           triggerDamageOrFall();
         } else if (hero.mesh.position.x >= destX) {
+          if (wallWarningEl) wallWarningEl.classList.remove('active');
           hero.mesh.position.x = destX;
           isFlipped = false;
+          isCoyoteLanding = false;
           hero.resetRotation();
           crossingsCount++;
+
+          // Polvo sutil de frenado en la plataforma destino
+          vfx.spawnBurst(destX - 0.1, 0.08, 0, currentBiome().particleColor, 6);
 
           const basePts = computeLandingPoints({
             isPerfect: false,
@@ -850,7 +1035,6 @@ window.addEventListener('DOMContentLoaded', () => {
           addScore(basePts);
           if (p1.isMoving) notifyMissionEvent('moving', 1);
 
-          // Limpiar entidades rezagadas
           collectibles = collectibles.filter((it) => {
             if (it.group.position.x < destX - 1) {
               it.destroy();
@@ -885,19 +1069,24 @@ window.addEventListener('DOMContentLoaded', () => {
 
     syncSlashButtonHUD();
 
-    // Actualizar entidades visuales
+    // Actualizar entidades visuales y pasos de audio
     const chargeRatio = gamePhase === 'stretching' ? Math.min(1, currentStick.length / 7.5) : 0;
-    hero.update(dt, {
+    const heroRes = hero.update(dt, {
       gamePhase,
       isFlipped,
       chargeRatio,
       furyActive,
       hasShield: activePowerup === 'shield',
       isInvulnerable,
+      threatAhead: hasOniThreatAhead(),
     });
+    if (heroRes && heroRes.footstepTriggered && gamePhase === 'walking') {
+      stepToggle = !stepToggle;
+      audio.play('step', stepToggle ? 1 : 0);
+    }
 
     collectibles.forEach((it) => it.update(dt, hero.mesh.position, activePowerup === 'magnet'));
-    obstacles.forEach((ob) => ob.update(dt));
+    obstacles.forEach((ob) => ob.update(dt, hero.mesh.position.x));
     vfx.update(dt, hero.mesh.position.x);
 
     // Cámara Cinematográfica Adaptativa
@@ -917,7 +1106,9 @@ window.addEventListener('DOMContentLoaded', () => {
     lights.dir.target.position.x = camera.position.x;
     lights.dir.target.updateMatrixWorld();
 
-    scenicEnv.update(dt, camera.position.x, lights);
+    const envRes = scenicEnv.update(dt, camera.position.x, lights);
+    if (envRes && envRes.thunderTriggered) audio.play('thunder');
+
     renderer.render(scene, camera);
   }
 
@@ -971,10 +1162,13 @@ window.addEventListener('DOMContentLoaded', () => {
     gemsCollected = 0;
     perfectCount = 0;
     slashesCount = 0;
+    issenCount = 0;
     crossingsCount = 0;
     comboStreak = 0;
     lives = 3;
     isFlipped = false;
+    isCoyoteLanding = false;
+    coyoteVaultTriggered = false;
     isInvulnerable = false;
     furyMeter = 0;
     furyActive = false;
@@ -983,6 +1177,7 @@ window.addEventListener('DOMContentLoaded', () => {
     missionCounter = 0;
     currentMission = createMission(0);
     deactivatePowerup();
+    if (wallWarningEl) wallWarningEl.classList.remove('active');
 
     scoreEl.textContent = '0';
     gemsEl.textContent = '0';
@@ -1011,6 +1206,26 @@ window.addEventListener('DOMContentLoaded', () => {
     instructionsEl.style.display = 'flex';
   }
 
+  function openDojoFromGameOver() {
+    gameOverScreen.classList.remove('active');
+    startScreen.classList.remove('hidden');
+    gamePhase = 'start';
+    syncSlashButtonHUD();
+    syncDojoUI();
+
+    if (hero) hero.destroy();
+    platforms.forEach((p) => p.destroy());
+    platforms = [];
+    collectibles.forEach((c) => c.destroy());
+    collectibles = [];
+    obstacles.forEach((o) => o.destroy());
+    obstacles = [];
+    if (currentStick) currentStick.destroy();
+
+    scenicEnv.setBiome(BIOMES[0]);
+    setupPreviewScene();
+  }
+
   function setupInputs() {
     container.addEventListener('pointerdown', (e) => {
       if (
@@ -1036,6 +1251,8 @@ window.addEventListener('DOMContentLoaded', () => {
       triggerKatanaSlash();
     };
     slashButton.addEventListener('pointerdown', handleSlashBtn);
+    slashButton.addEventListener('mousedown', (e) => e.stopPropagation());
+    slashButton.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
     slashButton.addEventListener('click', handleSlashBtn);
     slashButton.addEventListener('pointerup', (e) => e.stopPropagation());
 
@@ -1100,21 +1317,55 @@ window.addEventListener('DOMContentLoaded', () => {
   skinButtons.forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      skinButtons.forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      selectedSkin = btn.dataset.skin;
-      if (hero) hero.updateSkin(selectedSkin);
+      audio.init();
+      const key = btn.dataset.skin;
+      const res = tryUnlockSkin(key, cherryBank, unlockedSkins);
+      if (!res.ok) {
+        // Previsualiza brevemente cómo luce en 3D aunque esté bloqueada y avisa cuántas cerezas faltan
+        if (hero) hero.updateSkin(key);
+        if (skinClanSubtitle && NINJA_SKINS[key]) {
+          skinClanSubtitle.textContent = `🔒 Faltan ${res.needed} 🍒 para desbloquear ${NINJA_SKINS[key].name}`;
+        }
+        triggerHaptic(20);
+        return;
+      }
+
+      if (!res.alreadyUnlocked) {
+        cherryBank = res.remainingBank;
+        unlockedSkins = res.unlocked;
+        writeStorage(CHERRY_BANK_KEY, cherryBank);
+        persistUnlockedSkins(unlockedSkins);
+        audio.play('unlock');
+        triggerHaptic([25, 20, 45]);
+      } else {
+        audio.play('gem');
+      }
+
+      selectedSkin = key;
+      writeStorage(SELECTED_SKIN_KEY, selectedSkin);
+      if (hero) {
+        hero.updateSkin(selectedSkin);
+        hero.triggerSlash(false);
+      }
+      syncDojoUI();
     });
   });
 
   startButton.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (hero) hero.updateSkin(selectedSkin);
     startNewGame();
   });
   restartButton.addEventListener('click', (e) => {
     e.stopPropagation();
     startNewGame();
   });
+  if (dojoMenuButton) {
+    dojoMenuButton.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openDojoFromGameOver();
+    });
+  }
   muteButton.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleSfx();
@@ -1131,10 +1382,14 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function syncResize() {
     const h = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
-    document.documentElement.style.setProperty('--app-height', `${Math.round(h)}px`);
+    if (h > 120) {
+      document.documentElement.style.setProperty('--app-height', `${Math.round(h)}px`);
+    } else {
+      document.documentElement.style.removeProperty('--app-height');
+    }
     if (!renderer || !camera) return;
-    const cw = container.clientWidth || window.innerWidth;
-    const ch = container.clientHeight || window.innerHeight;
+    const cw = container.clientWidth || window.innerWidth || 470;
+    const ch = container.clientHeight || (h > 120 ? h : 760);
     camera.aspect = cw / ch;
     updateCameraFraming();
     renderer.setSize(cw, ch);

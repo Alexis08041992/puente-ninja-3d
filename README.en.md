@@ -1,4 +1,4 @@
-# Puente Ninja 3D · Shinobi Pro v2.1.0
+# Puente Ninja 3D · Master Shinobi Edition v3.0.0
 
 [Leer en español](README.md) · [![Tests](https://github.com/Alexis08041992/puente-ninja-3d/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Alexis08041992/puente-ninja-3d/actions/workflows/tests.yml)
 
@@ -6,30 +6,32 @@
 
 ## 1. The problem
 
-A timing game should remain readable on a phone while the scenery, landing targets and obstacles move. Hold the screen, mouse button or space bar to extend the bridge, then release to cross. Tap during a run to switch lanes. Use the Katana button to cut an obstacle.
+A timing and action arcade game must remain sharp and readable at 60 FPS on both portrait phones and widescreen monitors while keeping its total bundle around ~1 MB with zero external audio or 3D model downloads. Hold the screen, mouse button or space bar to channel the bridge, tap during a run to flip lanes, and strike with the Katana at close range to trigger a critical *Issen* parry.
 
 ## 2. Design decisions
 
-Seven JavaScript modules separate configuration, geometry, character, world, audio, gameplay and orchestration. Three.js renders the articulated character and scenery. Collision checks, landing tolerances and scoring run independently of WebGL, allowing tests to run in Node. The app bundles its browser libraries locally.
+Seven ES modules separate configuration, procedural geometry/textures, articulated character rigging, 3D world biomes, Web Audio lookahead synthesis, pure gameplay rules and orchestration:
+- **Zero-KB procedural `CanvasTexture` & `LatheGeometry`:** cedar planks, Japanese castle masonry (*Ishigaki*), ribbed *Kawara* tiles, curved katana blades and conical *Ronin Kasa* hats are generated at startup in milliseconds.
+- **Authentic *Iaijutsu* & 5 distinct biome stages:** the blade rests sheathed inside the *Saya* until drawn for combat, while each biome activates dedicated 3D scenery (cherry groves, wind-swaying bamboo stalks, lit feudal castles, snow-capped *Senbon Torii* gates and lightning obelisks).
+- **Sample-accurate Lookahead Audio (`Tone.js`):** a 64-step multi-phrase Japanese suite (*Koto*, *Shakuhachi*, *Shamisen* bass, *Ō-daiko*, bamboo *Hyōshigi* and *Fūrin* bells) scheduled directly on the Web Audio clock without UI timer jitter.
+- **Pure `gameplay.js` engine:** landing tolerances, acrobatic edge saves (*Coyote Save*), critical *Issen* parries, under-wall warnings and Dojo rank/armor unlocks run deterministically in Node.js tests without WebGL.
 
-## 3. AI assistance and review
-
-During the AI-assisted refactor, review caught an incompatible geometry API, gaps between pillars and platforms, and cached styles that squeezed a touch control. In v2.1, feedback from a physical phone led to a separate area for alerts and a persistent Katana button. Players can practice the action before crossing.
-
-| Original prototype | Shinobi Pro |
+| Original prototype (`v1.0.0`) | Master Shinobi (`v2.0+ / v3.0.0`) |
 | --- | --- |
 | ![Original bridge](docs/screenshots/v1-antes.png) | ![Updated bridge](docs/screenshots/v2-despues.png) |
 
-[See the v2.1 mobile layout](docs/screenshots/v2-1-movil.png)
+[See the mobile HUD layout](docs/screenshots/v2-1-movil.png)
 
-## 4. Verification
+## 3. Verification
 
-Tests cover local assets, module structure, landing and obstacle rules, scoring, mission progress, required controls and version labels. For manual review, try portrait mode on a phone and check that alerts leave the character visible.
+Run the automated test suite with Node.js 18+ (zero external dependencies):
 
-### Run locally
+```bash
+npm test
+```
 
-From the project root with Node.js 22, run `npm test`. The Node checks use built-in modules. To serve the app, run `npm start` and open the local URL printed by the server. The first launch of the development server may download the `serve` package.
+To play locally, run `npm start` and open the printed local URL.
 
 ## License
 
-[MIT](LICENSE) for the application code. Third-party libraries retain their own licenses.
+[MIT](LICENSE) for the application code. Third-party libraries in `vendor/` retain their original MIT licenses.
